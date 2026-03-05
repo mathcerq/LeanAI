@@ -1,0 +1,1911 @@
+openapi: 3.0.3
+info:
+  title: Lean Portfolio AI Governance API
+  version: 1.0.0
+  description: MPC Backend API (Hexagonal Architecture)
+
+servers:
+  - url: /
+
+tags:
+  - name: Health
+  - name: Epics
+  - name: Initiative Board
+  - name: Teams
+  - name: AI Learning
+  - name: Governance
+  - name: Insights
+  - name: Resource Registry
+
+paths:
+  /health/live:
+    get:
+      tags: [Health]
+      summary: Liveness probe
+      operationId: healthLive
+      responses:
+        '200':
+          description: Service alive
+
+  /health/ready:
+    get:
+      tags: [Health]
+      summary: Readiness probe
+      operationId: healthReady
+      responses:
+        '200':
+          description: Service ready
+        '503':
+          description: Dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/epics:
+    post:
+      tags: [Epics]
+      summary: Create epic
+      operationId: createEpic
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEpicRequest'
+      responses:
+        '201':
+          description: Epic created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Epic'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags: [Epics]
+      summary: List epics
+      operationId: listEpics
+      responses:
+        '200':
+          description: Epic list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Epic'
+
+  /api/v1/epics/{id}:
+    get:
+      tags: [Epics]
+      summary: Get epic
+      operationId: getEpic
+      parameters:
+        - $ref: '#/components/parameters/PathUuidId'
+      responses:
+        '200':
+          description: Epic detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Epic'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Invalid id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/epics/{id}/structure:
+    patch:
+      tags: [Epics]
+      summary: Structure epic and move to STRUCTURE stage
+      operationId: structureEpic
+      parameters:
+        - $ref: '#/components/parameters/PathUuidId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StructureEpicRequest'
+      responses:
+        '200':
+          description: Epic structured
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Epic'
+        '404':
+          description: Epic not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Invalid workflow stage
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/epics/{id}/ai-assessment:
+    post:
+      tags: [Epics]
+      summary: Run AI assessment
+      operationId: runAiAssessment
+      parameters:
+        - $ref: '#/components/parameters/PathUuidId'
+      responses:
+        '200':
+          description: AI analysis result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiAssessment'
+        '404':
+          description: Epic not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Invalid workflow stage
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Invalid id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags: [Epics]
+      summary: Get latest AI assessment with findings
+      operationId: getLatestAiAssessment
+      parameters:
+        - $ref: '#/components/parameters/PathUuidId'
+      responses:
+        '200':
+          description: Latest assessment with findings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiAssessmentWithFindings'
+        '404':
+          description: Assessment not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Invalid id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/epics/{id}/business-case:
+    post:
+      tags: [Epics]
+      summary: Generate business-case artifacts
+      operationId: generateBusinessCase
+      parameters:
+        - $ref: '#/components/parameters/PathUuidId'
+      responses:
+        '200':
+          description: Artifacts generated
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Artifact'
+        '404':
+          description: Epic not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Invalid workflow stage
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Invalid id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/epics/{id}/artifacts:
+    get:
+      tags: [Epics]
+      summary: List artifacts by epic
+      operationId: listArtifactsByEpic
+      parameters:
+        - $ref: '#/components/parameters/PathUuidId'
+      responses:
+        '200':
+          description: Artifact list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Artifact'
+        '422':
+          description: Invalid id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/epics/{id}/approvals:
+    post:
+      tags: [Epics]
+      summary: Submit approval decision
+      operationId: submitApproval
+      parameters:
+        - $ref: '#/components/parameters/PathUuidId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalRequest'
+      responses:
+        '200':
+          description: Approval list updated
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Approval'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Invalid workflow stage
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/epics/{id}/decision:
+    post:
+      tags: [Epics]
+      summary: Record executive decision
+      operationId: recordDecision
+      parameters:
+        - $ref: '#/components/parameters/PathUuidId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionRequest'
+      responses:
+        '200':
+          description: Decision recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Decision'
+        '404':
+          description: Epic not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Invalid workflow stage
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/initiative-board:
+    get:
+      tags: [Initiative Board]
+      summary: List approved initiatives
+      operationId: listInitiatives
+      responses:
+        '200':
+          description: Initiative list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Initiative'
+
+  /api/v1/initiative-board/collaboration-map:
+    get:
+      tags: [Initiative Board]
+      summary: Get collaboration map (initiative x teams x stage)
+      operationId: getCollaborationMap
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: initiative_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Collaboration map
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CollaborationMapEntry'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/initiatives/{id}/join:
+    post:
+      tags: [Initiative Board]
+      summary: Team joins initiative
+      operationId: joinInitiative
+      parameters:
+        - $ref: '#/components/parameters/PathUuidId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JoinInitiativeRequest'
+      responses:
+        '200':
+          description: Participation recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Participation'
+        '404':
+          description: Initiative or team not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/teams:
+    post:
+      tags: [Teams]
+      summary: Register team
+      operationId: registerTeam
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterTeamRequest'
+      responses:
+        '201':
+          description: Team registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/governance/gate-policies:
+    get:
+      tags: [Governance]
+      summary: List gate policies
+      operationId: listGatePolicies
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Gate policies
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GatePolicy'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      tags: [Governance]
+      summary: Configure gate policy
+      operationId: configureGatePolicy
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfigureGatePolicyRequest'
+      responses:
+        '200':
+          description: Policy configured
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GatePolicy'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/insights/outcomes:
+    get:
+      tags: [Insights]
+      summary: Get outcome and feedback insights
+      operationId: getOutcomeInsights
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Outcome insights
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutcomeInsights'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/insights/approvals:
+    get:
+      tags: [Insights]
+      summary: Get approval insights by department
+      operationId: getApprovalInsights
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Approval insights
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalInsights'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags: [Teams]
+      summary: List teams
+      operationId: listTeams
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Team list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Team'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/ai-assessments/{id}/feedback:
+    post:
+      tags: [AI Learning]
+      summary: Provide human feedback for AI assessment
+      operationId: provideAiFeedback
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PathUuidId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProvideAiFeedbackRequest'
+      responses:
+        '201':
+          description: Feedback recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiFeedback'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Assessment not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags: [AI Learning]
+      summary: List feedback by assessment
+      operationId: listAiFeedbackByAssessment
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PathUuidId'
+      responses:
+        '200':
+          description: Feedback list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AiFeedback'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/knowledge-items:
+    post:
+      tags: [AI Learning]
+      summary: Create knowledge item
+      operationId: createKnowledgeItem
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateKnowledgeItemRequest'
+      responses:
+        '201':
+          description: Knowledge item created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeItem'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags: [AI Learning]
+      summary: List knowledge items
+      operationId: listKnowledgeItems
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Knowledge item list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/KnowledgeItem'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/resource-registry/resources:
+    post:
+      tags: [Resource Registry]
+      summary: Register external resource
+      operationId: registerResource
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterResourceRequest'
+      responses:
+        '201':
+          description: Resource registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisteredResource'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags: [Resource Registry]
+      summary: List registered resources
+      operationId: listRegisteredResources
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Resource list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RegisteredResource'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/resource-registry/services:
+    post:
+      tags: [Resource Registry]
+      summary: Register internal service
+      operationId: registerService
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterServiceRequest'
+      responses:
+        '201':
+          description: Service registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisteredService'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags: [Resource Registry]
+      summary: List internal services
+      operationId: listRegisteredServices
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Service list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RegisteredService'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/resource-registry/mappings:
+    post:
+      tags: [Resource Registry]
+      summary: Link service to resource
+      operationId: linkServiceResource
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkServiceResourceRequest'
+      responses:
+        '201':
+          description: Mapping created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceResourceMapping'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Service or resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/resource-registry/services/{id}/resources:
+    get:
+      tags: [Resource Registry]
+      summary: List resources mapped to service
+      operationId: listServiceResources
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PathUuidId'
+      responses:
+        '200':
+          description: Mappings for service
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ServiceResourceMapping'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/resource-registry/access-logs:
+    post:
+      tags: [Resource Registry]
+      summary: Record resource access with PRiSM context
+      operationId: recordResourceAccess
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordResourceAccessRequest'
+      responses:
+        '201':
+          description: Access log recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceAccessLog'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden or PRiSM denied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Service/resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Resource inactive or service-resource mapping missing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags: [Resource Registry]
+      summary: List access logs
+      operationId: listResourceAccessLogs
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: service_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: resource_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Access logs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ResourceAccessLog'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: x-api-key
+
+  parameters:
+    PathUuidId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+        code:
+          type: string
+          enum:
+            - VALIDATION_ERROR
+            - NOT_FOUND
+            - CONFLICT
+            - FORBIDDEN
+            - UNAUTHORIZED
+            - INTERNAL_ERROR
+
+    Epic:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: string
+        marketOpportunity:
+          type: string
+        customerProblem:
+          type: string
+        strategyAlignment:
+          type: string
+        stage:
+          type: string
+          enum:
+            - IDEA
+            - STRUCTURE
+            - AI_ANALYSIS
+            - BUSINESS_CASE
+            - GOVERNANCE
+            - DECISION
+            - INITIATIVE_BOARD
+        maturityScore:
+          type: number
+        createdBy:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateEpicRequest:
+      type: object
+      required:
+        - title
+        - description
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        market_opportunity:
+          type: string
+        customer_problem:
+          type: string
+        strategy_alignment:
+          type: string
+
+    StructureEpicRequest:
+      type: object
+      properties:
+        market_opportunity:
+          type: string
+        customer_problem:
+          type: string
+        strategy_alignment:
+          type: string
+
+    AiAssessment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        epicId:
+          type: string
+          format: uuid
+        score:
+          type: number
+        summary:
+          type: string
+        recommendations:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    AiFinding:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        assessmentId:
+          type: string
+          format: uuid
+        domain:
+          type: string
+          enum:
+            - REGULATORY
+            - FINANCIAL
+            - RISK
+            - MARKET
+            - STRATEGY
+        finding:
+          type: string
+        severity:
+          type: string
+          enum:
+            - LOW
+            - MEDIUM
+            - HIGH
+            - CRITICAL
+
+    AiAssessmentWithFindings:
+      type: object
+      properties:
+        assessment:
+          $ref: '#/components/schemas/AiAssessment'
+        findings:
+          type: array
+          items:
+            $ref: '#/components/schemas/AiFinding'
+
+    Artifact:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        epicId:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum:
+            - BUSINESS_CASE
+            - RISK_ASSESSMENT
+            - FINANCIAL_MODEL
+            - MARKET_ANALYSIS
+        content:
+          type: object
+          additionalProperties: true
+        generatedByAi:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    Approval:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        epicId:
+          type: string
+          format: uuid
+        department:
+          type: string
+          enum:
+            - REGULATORY
+            - FINANCIAL
+            - COMPLIANCE
+            - PRODUCT
+        status:
+          type: string
+          enum:
+            - PENDING
+            - APPROVED
+            - REJECTED
+            - REQUEST_CHANGES
+        comments:
+          type: string
+        approvedBy:
+          type: string
+          format: uuid
+        approvedAt:
+          type: string
+          format: date-time
+
+    ApprovalRequest:
+      type: object
+      required:
+        - department
+        - status
+      properties:
+        department:
+          type: string
+          enum:
+            - REGULATORY
+            - FINANCIAL
+            - COMPLIANCE
+            - PRODUCT
+        status:
+          type: string
+          enum:
+            - PENDING
+            - APPROVED
+            - REJECTED
+            - REQUEST_CHANGES
+        comments:
+          type: string
+
+    DecisionRequest:
+      type: object
+      required:
+        - decision
+      properties:
+        decision:
+          type: string
+          enum:
+            - APPROVED
+            - REJECTED
+            - REWORK
+        comments:
+          type: string
+
+    Decision:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        epicId:
+          type: string
+          format: uuid
+        decision:
+          type: string
+          enum:
+            - APPROVED
+            - REJECTED
+            - REWORK
+        comments:
+          type: string
+        decidedBy:
+          type: string
+          format: uuid
+        decidedAt:
+          type: string
+          format: date-time
+
+    Initiative:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        epicId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        status:
+          type: string
+          enum:
+            - PLANNED
+            - ACTIVE
+            - ON_HOLD
+            - COMPLETED
+            - CANCELLED
+        createdAt:
+          type: string
+          format: date-time
+
+    JoinInitiativeRequest:
+      type: object
+      required:
+        - team_id
+        - stage
+      properties:
+        team_id:
+          type: string
+          format: uuid
+        stage:
+          type: string
+          enum:
+            - DISCOVERY
+            - SCOPING
+            - EXECUTION
+            - OPERATIONS
+
+    Participation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        initiativeId:
+          type: string
+          format: uuid
+        teamId:
+          type: string
+          format: uuid
+        stage:
+          type: string
+          enum:
+            - DISCOVERY
+            - SCOPING
+            - EXECUTION
+            - OPERATIONS
+        joinedAt:
+          type: string
+          format: date-time
+
+    Team:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        department:
+          type: string
+
+    RegisterTeamRequest:
+      type: object
+      required:
+        - name
+        - department
+      properties:
+        name:
+          type: string
+        department:
+          type: string
+
+    GatePolicy:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        stage:
+          type: string
+          enum:
+            - IDEA
+            - STRUCTURE
+            - AI_ANALYSIS
+            - BUSINESS_CASE
+            - GOVERNANCE
+            - DECISION
+            - INITIATIVE_BOARD
+        isEnabled:
+          type: boolean
+        minMaturityScore:
+          type: number
+        requiredApprovalDepartments:
+          type: array
+          items:
+            type: string
+            enum:
+              - REGULATORY
+              - FINANCIAL
+              - COMPLIANCE
+              - PRODUCT
+        requireAssessment:
+          type: boolean
+        requireBusinessCaseArtifacts:
+          type: boolean
+        requireExecutiveDecision:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ConfigureGatePolicyRequest:
+      type: object
+      required:
+        - stage
+        - is_enabled
+      properties:
+        stage:
+          type: string
+          enum:
+            - IDEA
+            - STRUCTURE
+            - AI_ANALYSIS
+            - BUSINESS_CASE
+            - GOVERNANCE
+            - DECISION
+            - INITIATIVE_BOARD
+        is_enabled:
+          type: boolean
+        min_maturity_score:
+          type: number
+        required_approval_departments:
+          type: array
+          items:
+            type: string
+            enum:
+              - REGULATORY
+              - FINANCIAL
+              - COMPLIANCE
+              - PRODUCT
+        require_assessment:
+          type: boolean
+        require_business_case_artifacts:
+          type: boolean
+        require_executive_decision:
+          type: boolean
+
+    CollaborationMapEntry:
+      type: object
+      properties:
+        initiative:
+          $ref: '#/components/schemas/Initiative'
+        participations:
+          type: array
+          items:
+            type: object
+            properties:
+              participation:
+                $ref: '#/components/schemas/Participation'
+              team:
+                $ref: '#/components/schemas/Team'
+
+    OutcomeInsights:
+      type: object
+      properties:
+        totals:
+          type: object
+          properties:
+            epics:
+              type: number
+            initiatives:
+              type: number
+            launched:
+              type: number
+            reworked:
+              type: number
+            rejected:
+              type: number
+        stageDistribution:
+          type: object
+          additionalProperties:
+            type: number
+        ai:
+          type: object
+          properties:
+            averageMaturityScore:
+              type: number
+            assessments:
+              type: number
+            feedbackItems:
+              type: number
+        collaboration:
+          type: object
+          properties:
+            participations:
+              type: number
+            initiativesWithCollaboration:
+              type: number
+
+    ApprovalDepartmentInsight:
+      type: object
+      properties:
+        approved:
+          type: number
+        rejected:
+          type: number
+        pending:
+          type: number
+        requestChanges:
+          type: number
+
+    ApprovalInsights:
+      type: object
+      properties:
+        byDepartment:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ApprovalDepartmentInsight'
+
+    AiFeedback:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        assessmentId:
+          type: string
+          format: uuid
+        feedbackText:
+          type: string
+        providedBy:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+
+    ProvideAiFeedbackRequest:
+      type: object
+      required:
+        - feedback_text
+      properties:
+        feedback_text:
+          type: string
+        provided_by:
+          type: string
+          format: uuid
+
+    KnowledgeItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        content:
+          type: string
+        source:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    CreateKnowledgeItemRequest:
+      type: object
+      required:
+        - title
+        - content
+      properties:
+        title:
+          type: string
+        content:
+          type: string
+        source:
+          type: string
+
+    RegisteredResource:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+            - LLM
+            - PUBLIC_API
+            - PRIVATE_API
+            - WEBHOOK
+            - VECTOR_DB
+            - OTHER
+        baseUrl:
+          type: string
+        authType:
+          type: string
+          enum:
+            - NONE
+            - API_KEY
+            - BASIC
+            - BEARER_TOKEN
+            - OAUTH2
+            - MTLS
+            - CUSTOM
+        authConfig:
+          type: object
+          additionalProperties: true
+        description:
+          type: string
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - INACTIVE
+            - DEPRECATED
+        createdBy:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    RegisterResourceRequest:
+      type: object
+      required:
+        - name
+        - type
+        - base_url
+        - auth_type
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+            - LLM
+            - PUBLIC_API
+            - PRIVATE_API
+            - WEBHOOK
+            - VECTOR_DB
+            - OTHER
+        base_url:
+          type: string
+        auth_type:
+          type: string
+          enum:
+            - NONE
+            - API_KEY
+            - BASIC
+            - BEARER_TOKEN
+            - OAUTH2
+            - MTLS
+            - CUSTOM
+        auth_config:
+          type: object
+          additionalProperties: true
+        description:
+          type: string
+
+    RegisteredService:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        ownerTeam:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    RegisterServiceRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        owner_team:
+          type: string
+
+    ServiceResourceMapping:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        serviceId:
+          type: string
+          format: uuid
+        resourceId:
+          type: string
+          format: uuid
+        purpose:
+          type: string
+        createdBy:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+
+    LinkServiceResourceRequest:
+      type: object
+      required:
+        - service_id
+        - resource_id
+        - purpose
+      properties:
+        service_id:
+          type: string
+          format: uuid
+        resource_id:
+          type: string
+          format: uuid
+        purpose:
+          type: string
+
+    PrismContext:
+      type: object
+      required:
+        - purpose
+        - data_classification
+        - risk_level
+        - decision
+        - policy_version
+      properties:
+        purpose:
+          type: string
+        data_classification:
+          type: string
+        legal_basis:
+          type: string
+        risk_level:
+          type: string
+          enum:
+            - LOW
+            - MEDIUM
+            - HIGH
+            - CRITICAL
+        decision:
+          type: string
+          enum:
+            - ALLOW
+            - DENY
+            - CHALLENGE
+            - REVIEW
+        policy_version:
+          type: string
+        justification:
+          type: string
+
+    RecordResourceAccessRequest:
+      type: object
+      required:
+        - service_id
+        - resource_id
+        - operation
+        - result
+        - prism
+      properties:
+        service_id:
+          type: string
+          format: uuid
+        resource_id:
+          type: string
+          format: uuid
+        operation:
+          type: string
+        actor_id:
+          type: string
+          format: uuid
+        request_id:
+          type: string
+        result:
+          type: string
+          enum:
+            - SUCCESS
+            - ERROR
+            - DENIED
+        http_status_code:
+          type: number
+        error_message:
+          type: string
+        prism:
+          $ref: '#/components/schemas/PrismContext'
+        metadata:
+          type: object
+          additionalProperties: true
+
+    ResourceAccessLog:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        serviceId:
+          type: string
+          format: uuid
+        resourceId:
+          type: string
+          format: uuid
+        operation:
+          type: string
+        actorId:
+          type: string
+          format: uuid
+        requestId:
+          type: string
+        result:
+          type: string
+          enum:
+            - SUCCESS
+            - ERROR
+            - DENIED
+        httpStatusCode:
+          type: number
+        errorMessage:
+          type: string
+        prism:
+          type: object
+          additionalProperties: true
+        metadata:
+          type: object
+          additionalProperties: true
+        accessedAt:
+          type: string
+          format: date-time
