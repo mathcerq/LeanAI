@@ -1,0 +1,583 @@
+openapi: 3.0.3
+info:
+  title: LeanAI V2 - Agentic Architecture API
+  version: 2.0.0-preview
+  description: API preview for Journey + Capability + Skill + Decision/Governance engines.
+
+servers:
+  - url: /
+
+tags:
+  - name: Journey
+  - name: Agent Router
+  - name: Capability Registry
+  - name: Skill Engine
+  - name: Decision Intelligence
+  - name: Governance AI
+  - name: Knowledge Graph
+
+paths:
+  /api/v2/journeys/templates:
+    post:
+      tags: [Journey]
+      summary: Create journey template
+      operationId: createJourneyTemplate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateJourneyTemplateRequest'
+      responses:
+        '201':
+          description: Journey template created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JourneyTemplate'
+    get:
+      tags: [Journey]
+      summary: List journey templates
+      operationId: listJourneyTemplates
+      responses:
+        '200':
+          description: Journey templates
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/JourneyTemplate'
+
+  /api/v2/journeys/runs:
+    post:
+      tags: [Journey]
+      summary: Start journey run
+      operationId: startJourneyRun
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartJourneyRunRequest'
+      responses:
+        '201':
+          description: Journey run started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JourneyRun'
+
+  /api/v2/journeys/runs/{id}:
+    get:
+      tags: [Journey]
+      summary: Get journey run
+      operationId: getJourneyRun
+      parameters:
+        - $ref: '#/components/parameters/PathUuidId'
+      responses:
+        '200':
+          description: Journey run detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JourneyRun'
+
+  /api/v2/agent-router/route:
+    post:
+      tags: [Agent Router]
+      summary: Route journey step to capability and skill chain
+      operationId: routeJourneyStep
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RouteStepRequest'
+      responses:
+        '200':
+          description: Route decision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RouteDecision'
+
+  /api/v2/capability-registry/capabilities:
+    post:
+      tags: [Capability Registry]
+      summary: Register capability
+      operationId: registerCapability
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterCapabilityRequest'
+      responses:
+        '201':
+          description: Capability created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Capability'
+    get:
+      tags: [Capability Registry]
+      summary: List capabilities
+      operationId: listCapabilities
+      responses:
+        '200':
+          description: Capabilities
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Capability'
+
+  /api/v2/capability-registry/capabilities/{id}/versions:
+    post:
+      tags: [Capability Registry]
+      summary: Create capability version
+      operationId: createCapabilityVersion
+      parameters:
+        - $ref: '#/components/parameters/PathUuidId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCapabilityVersionRequest'
+      responses:
+        '201':
+          description: Capability version created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CapabilityVersion'
+
+  /api/v2/skill-engine/skills:
+    post:
+      tags: [Skill Engine]
+      summary: Register skill
+      operationId: registerSkill
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterSkillRequest'
+      responses:
+        '201':
+          description: Skill created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Skill'
+    get:
+      tags: [Skill Engine]
+      summary: List skills
+      operationId: listSkills
+      responses:
+        '200':
+          description: Skills
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Skill'
+
+  /api/v2/skill-engine/execute:
+    post:
+      tags: [Skill Engine]
+      summary: Execute routed skill chain for a journey step
+      operationId: executeSkillChain
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExecuteSkillChainRequest'
+      responses:
+        '200':
+          description: Execution summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillExecutionSummary'
+
+  /api/v2/decision-intelligence/evaluate:
+    post:
+      tags: [Decision Intelligence]
+      summary: Evaluate decision recommendation
+      operationId: evaluateDecision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvaluateDecisionRequest'
+      responses:
+        '200':
+          description: Decision intelligence output
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecisionRecord'
+
+  /api/v2/governance-ai/checks:
+    post:
+      tags: [Governance AI]
+      summary: Run governance checks for journey step
+      operationId: runGovernanceChecks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunGovernanceCheckRequest'
+      responses:
+        '200':
+          description: Governance checks result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovernanceCheck'
+
+  /api/v2/knowledge-graph/nodes:
+    post:
+      tags: [Knowledge Graph]
+      summary: Upsert knowledge node
+      operationId: upsertKnowledgeNode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertKnowledgeNodeRequest'
+      responses:
+        '201':
+          description: Node upserted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeNode'
+
+  /api/v2/knowledge-graph/edges:
+    post:
+      tags: [Knowledge Graph]
+      summary: Link knowledge edge
+      operationId: linkKnowledgeEdge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkKnowledgeEdgeRequest'
+      responses:
+        '201':
+          description: Edge created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeEdge'
+
+components:
+  parameters:
+    PathUuidId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    JourneyTemplate:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        version: { type: integer }
+        is_active: { type: boolean }
+        created_by: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+
+    JourneyRun:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        template_id: { type: string, format: uuid }
+        epic_id: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [RUNNING, COMPLETED, FAILED, CANCELLED]
+        context:
+          type: object
+          additionalProperties: true
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+
+    RouteDecision:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        journey_run_id: { type: string, format: uuid }
+        journey_step_run_id: { type: string, format: uuid }
+        capability_id: { type: string, format: uuid }
+        capability_version_id: { type: string, format: uuid }
+        selected_skill_chain:
+          type: array
+          items:
+            type: object
+            properties:
+              skill_id: { type: string, format: uuid }
+              skill_version_id: { type: string, format: uuid }
+        confidence: { type: number }
+        reasoning: { type: string }
+        estimated_cost: { type: number }
+        estimated_latency_ms: { type: integer }
+
+    Capability:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        capability_key: { type: string }
+        name: { type: string }
+        description: { type: string }
+        domain: { type: string }
+        owner_team: { type: string }
+        status:
+          type: string
+          enum: [DRAFT, ACTIVE, DEPRECATED]
+        risk_level:
+          type: string
+          enum: [LOW, MEDIUM, HIGH, CRITICAL]
+
+    CapabilityVersion:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        capability_id: { type: string, format: uuid }
+        version: { type: integer }
+        contract:
+          type: object
+          additionalProperties: true
+        policy_ref: { type: string }
+        is_active: { type: boolean }
+
+    Skill:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        skill_key: { type: string }
+        name: { type: string }
+        runtime:
+          type: string
+          enum: [SQL, HTTP, TERRAFORM, SCRIPT, LLM, WORKFLOW]
+        status:
+          type: string
+          enum: [DRAFT, ACTIVE, DEPRECATED]
+        owner_team: { type: string }
+
+    SkillExecutionSummary:
+      type: object
+      properties:
+        journey_step_run_id: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [COMPLETED, FAILED]
+        skill_runs:
+          type: array
+          items:
+            type: object
+            properties:
+              skill_id: { type: string, format: uuid }
+              status:
+                type: string
+                enum: [PENDING, RUNNING, COMPLETED, FAILED, SKIPPED]
+              duration_ms: { type: integer }
+
+    DecisionRecord:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        journey_run_id: { type: string, format: uuid }
+        recommendation:
+          type: string
+          enum: [APPROVE, REJECT, REWORK, ESCALATE]
+        score: { type: number }
+        confidence: { type: number }
+        rationale: { type: string }
+        factors:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+
+    GovernanceCheck:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        policy_id: { type: string, format: uuid }
+        result:
+          type: string
+          enum: [APPROVED, REJECTED, REVIEW_REQUIRED, BLOCKED]
+        findings:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        requires_human_approval: { type: boolean }
+
+    KnowledgeNode:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        node_type: { type: string }
+        node_key: { type: string }
+        title: { type: string }
+        properties:
+          type: object
+          additionalProperties: true
+
+    KnowledgeEdge:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        from_node_id: { type: string, format: uuid }
+        to_node_id: { type: string, format: uuid }
+        edge_type: { type: string }
+        properties:
+          type: object
+          additionalProperties: true
+
+    CreateJourneyTemplateRequest:
+      type: object
+      required: [name, created_by]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        created_by: { type: string, format: uuid }
+
+    StartJourneyRunRequest:
+      type: object
+      required: [template_id, created_by]
+      properties:
+        template_id: { type: string, format: uuid }
+        epic_id: { type: string, format: uuid }
+        created_by: { type: string, format: uuid }
+        context:
+          type: object
+          additionalProperties: true
+
+    RouteStepRequest:
+      type: object
+      required: [journey_run_id, step_key]
+      properties:
+        journey_run_id: { type: string, format: uuid }
+        journey_step_run_id: { type: string, format: uuid }
+        step_key: { type: string }
+        context:
+          type: object
+          additionalProperties: true
+
+    RegisterCapabilityRequest:
+      type: object
+      required: [capability_key, name, domain]
+      properties:
+        capability_key: { type: string }
+        name: { type: string }
+        description: { type: string }
+        domain: { type: string }
+        owner_team: { type: string }
+        risk_level:
+          type: string
+          enum: [LOW, MEDIUM, HIGH, CRITICAL]
+
+    CreateCapabilityVersionRequest:
+      type: object
+      required: [version, contract]
+      properties:
+        version: { type: integer }
+        contract:
+          type: object
+          additionalProperties: true
+        policy_ref: { type: string }
+        is_active: { type: boolean }
+
+    RegisterSkillRequest:
+      type: object
+      required: [skill_key, name, runtime]
+      properties:
+        skill_key: { type: string }
+        name: { type: string }
+        description: { type: string }
+        runtime:
+          type: string
+          enum: [SQL, HTTP, TERRAFORM, SCRIPT, LLM, WORKFLOW]
+        owner_team: { type: string }
+
+    ExecuteSkillChainRequest:
+      type: object
+      required: [journey_step_run_id, skill_chain]
+      properties:
+        journey_step_run_id: { type: string, format: uuid }
+        skill_chain:
+          type: array
+          items:
+            type: object
+            required: [skill_id, skill_version_id]
+            properties:
+              skill_id: { type: string, format: uuid }
+              skill_version_id: { type: string, format: uuid }
+              input_payload:
+                type: object
+                additionalProperties: true
+
+    EvaluateDecisionRequest:
+      type: object
+      required: [journey_run_id, step_key]
+      properties:
+        journey_run_id: { type: string, format: uuid }
+        step_key: { type: string }
+        evidence:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+
+    RunGovernanceCheckRequest:
+      type: object
+      required: [journey_run_id, step_key]
+      properties:
+        journey_run_id: { type: string, format: uuid }
+        step_key: { type: string }
+        decision_record_id: { type: string, format: uuid }
+        context:
+          type: object
+          additionalProperties: true
+
+    UpsertKnowledgeNodeRequest:
+      type: object
+      required: [node_type, node_key]
+      properties:
+        node_type: { type: string }
+        node_key: { type: string }
+        title: { type: string }
+        properties:
+          type: object
+          additionalProperties: true
+        source: { type: string }
+
+    LinkKnowledgeEdgeRequest:
+      type: object
+      required: [from_node_id, to_node_id, edge_type]
+      properties:
+        from_node_id: { type: string, format: uuid }
+        to_node_id: { type: string, format: uuid }
+        edge_type: { type: string }
+        properties:
+          type: object
+          additionalProperties: true

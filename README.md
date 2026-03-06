@@ -26,7 +26,11 @@ Estados do fluxo principal do `Epic`:
 - `api/swagger.yaml`: especificação Swagger (espelho do OpenAPI).
 - `docs/hexagonal-architecture.md`: modelo de domínio e desenho de portas/adapters.
 - `docs/use-cases-and-ports.md`: catálogo de use cases e contratos de portas.
+- `docs/v2-architecture-blueprint.md`: blueprint da arquitetura V2 (Agent Router, Capability, Skill, Decision/Governance).
+- `docs/v2-use-cases-and-ports.md`: catálogo V2 de use cases, ports e eventos.
 - `db/migrations/001_mpc_1_0_init.sql`: esquema Postgres inicial.
+- `db/migrations/004_v2_agentic_core.sql`: esquema inicial da arquitetura agentic V2.
+- `api/openapi-v2.yaml`: contrato preview da API V2.
 
 ## Estrutura Hexagonal (src)
 
@@ -101,6 +105,7 @@ export DATABASE_URL="postgres://user:pass@localhost:5432/leanai"
 psql "$DATABASE_URL" -f db/migrations/001_mpc_1_0_init.sql
 psql "$DATABASE_URL" -f db/migrations/002_resource_registry_prism.sql
 psql "$DATABASE_URL" -f db/migrations/003_governance_and_learning_enhancements.sql
+psql "$DATABASE_URL" -f db/migrations/004_v2_agentic_core.sql
 npm run dev
 ```
 
