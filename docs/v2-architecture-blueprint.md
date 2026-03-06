@@ -191,6 +191,7 @@ Principais grupos:
 
 Migração de referência:
 - `db/migrations/004_v2_agentic_core.sql`
+- `db/migrations/005_agent_router_skill_catalog.sql`
 
 Observação:
 - Migração foi desenhada para ser aditiva (não quebrar a Fase 1/MPC).

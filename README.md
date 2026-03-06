@@ -30,6 +30,7 @@ Estados do fluxo principal do `Epic`:
 - `docs/v2-use-cases-and-ports.md`: catálogo V2 de use cases, ports e eventos.
 - `db/migrations/001_mpc_1_0_init.sql`: esquema Postgres inicial.
 - `db/migrations/004_v2_agentic_core.sql`: esquema inicial da arquitetura agentic V2.
+- `db/migrations/005_agent_router_skill_catalog.sql`: extensões V2 para Agent Router + Capability/Skill Catalog.
 - `api/openapi-v2.yaml`: contrato preview da API V2.
 
 ## Estrutura Hexagonal (src)
@@ -106,6 +107,7 @@ psql "$DATABASE_URL" -f db/migrations/001_mpc_1_0_init.sql
 psql "$DATABASE_URL" -f db/migrations/002_resource_registry_prism.sql
 psql "$DATABASE_URL" -f db/migrations/003_governance_and_learning_enhancements.sql
 psql "$DATABASE_URL" -f db/migrations/004_v2_agentic_core.sql
+psql "$DATABASE_URL" -f db/migrations/005_agent_router_skill_catalog.sql
 npm run dev
 ```
 

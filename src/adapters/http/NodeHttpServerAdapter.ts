@@ -181,37 +181,74 @@ export const startNodeHttpServer = (
           return respond(response.status, response.body);
         }
 
-        if (method === "POST" && path === "/api/v2/capability-registry/capabilities") {
+        if (method === "POST" && path === "/api/v2/agent/sessions") {
+          if (!guard(authorizer, authContext, ["ADMIN", "SERVICE"], respond)) return;
+          const body = await parseJsonBody(req);
+          const response = await options.v2Handlers.createAgentSession(body);
+          return respond(response.status, response.body);
+        }
+
+        if (method === "POST" && path === "/api/v2/agent/tasks") {
+          if (!guard(authorizer, authContext, ["ADMIN", "SERVICE"], respond)) return;
+          const body = await parseJsonBody(req);
+          const response = await options.v2Handlers.submitAgentTask(body);
+          return respond(response.status, response.body);
+        }
+
+        const v2AgentTaskMatch = path.match(/^\/api\/v2\/agent\/tasks\/([^/]+)$/);
+        if (method === "GET" && v2AgentTaskMatch) {
+          if (!guard(authorizer, authContext, ["ADMIN", "AUDITOR", "SERVICE"], respond)) return;
+          const id = validateUuidParam(v2AgentTaskMatch[1]);
+          if (!id.ok) return respondValidation(id.message);
+          const response = await options.v2Handlers.getAgentTask(id.value);
+          return respond(response.status, response.body);
+        }
+
+        if (
+          method === "POST"
+          && (path === "/api/v2/capability-registry/capabilities" || path === "/api/v2/capabilities")
+        ) {
           if (!guard(authorizer, authContext, ["ADMIN"], respond)) return;
           const body = await parseJsonBody(req);
           const response = await options.v2Handlers.registerCapability(body);
           return respond(response.status, response.body);
         }
 
-        if (method === "GET" && path === "/api/v2/capability-registry/capabilities") {
+        if (
+          method === "GET"
+          && (path === "/api/v2/capability-registry/capabilities" || path === "/api/v2/capabilities")
+        ) {
           if (!guard(authorizer, authContext, ["ADMIN", "AUDITOR", "SERVICE"], respond)) return;
           const response = await options.v2Handlers.listCapabilities();
           return respond(response.status, response.body);
         }
 
         const v2CapabilityVersionMatch = path.match(/^\/api\/v2\/capability-registry\/capabilities\/([^/]+)\/versions$/);
-        if (method === "POST" && v2CapabilityVersionMatch) {
+        const v2CapabilityVersionAliasMatch = path.match(/^\/api\/v2\/capabilities\/([^/]+)\/versions$/);
+        if (method === "POST" && (v2CapabilityVersionMatch || v2CapabilityVersionAliasMatch)) {
           if (!guard(authorizer, authContext, ["ADMIN"], respond)) return;
-          const id = validateUuidParam(v2CapabilityVersionMatch[1]);
+          const idParam = (v2CapabilityVersionMatch?.[1] ?? v2CapabilityVersionAliasMatch?.[1]) as string;
+          const id = validateUuidParam(idParam);
           if (!id.ok) return respondValidation(id.message);
           const body = await parseJsonBody(req);
           const response = await options.v2Handlers.createCapabilityVersion(id.value, body);
           return respond(response.status, response.body);
         }
 
-        if (method === "POST" && path === "/api/v2/skill-engine/skills") {
+        if (
+          method === "POST"
+          && (path === "/api/v2/skill-engine/skills" || path === "/api/v2/skills")
+        ) {
           if (!guard(authorizer, authContext, ["ADMIN"], respond)) return;
           const body = await parseJsonBody(req);
           const response = await options.v2Handlers.registerSkill(body);
           return respond(response.status, response.body);
         }
 
-        if (method === "GET" && path === "/api/v2/skill-engine/skills") {
+        if (
+          method === "GET"
+          && (path === "/api/v2/skill-engine/skills" || path === "/api/v2/skills")
+        ) {
           if (!guard(authorizer, authContext, ["ADMIN", "AUDITOR", "SERVICE"], respond)) return;
           const response = await options.v2Handlers.listSkills();
           return respond(response.status, response.body);

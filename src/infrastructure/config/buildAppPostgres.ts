@@ -171,7 +171,11 @@ export const buildAppPostgres = (databaseUrl: string) => {
     resourceRegistryQueries,
     approvals,
   });
-  const httpV2 = new LeanPortfolioV2PreviewHandlers(clock);
+  const httpV2 = new LeanPortfolioV2PreviewHandlers({
+    clock,
+    events,
+    recordResourceAccess,
+  });
 
   return {
     db,

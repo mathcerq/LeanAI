@@ -102,6 +102,59 @@ paths:
               schema:
                 $ref: '#/components/schemas/RouteDecision'
 
+  /api/v2/agent/sessions:
+    post:
+      tags: [Agent Router]
+      summary: Create agent session
+      operationId: createAgentSession
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAgentSessionRequest'
+      responses:
+        '201':
+          description: Agent session created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentSession'
+
+  /api/v2/agent/tasks:
+    post:
+      tags: [Agent Router]
+      summary: Submit agent task
+      operationId: submitAgentTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitAgentTaskRequest'
+      responses:
+        '201':
+          description: Agent task created and executed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTaskExecution'
+
+  /api/v2/agent/tasks/{id}:
+    get:
+      tags: [Agent Router]
+      summary: Get agent task status
+      operationId: getAgentTask
+      parameters:
+        - $ref: '#/components/parameters/PathUuidId'
+      responses:
+        '200':
+          description: Agent task detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTaskDetail'
+
   /api/v2/capability-registry/capabilities:
     post:
       tags: [Capability Registry]
@@ -134,11 +187,64 @@ paths:
                 items:
                   $ref: '#/components/schemas/Capability'
 
+  /api/v2/capabilities:
+    post:
+      tags: [Capability Registry]
+      summary: Register capability
+      operationId: registerCapabilityAlias
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterCapabilityRequest'
+      responses:
+        '201':
+          description: Capability created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Capability'
+    get:
+      tags: [Capability Registry]
+      summary: List capabilities
+      operationId: listCapabilitiesAlias
+      responses:
+        '200':
+          description: Capabilities
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Capability'
+
   /api/v2/capability-registry/capabilities/{id}/versions:
     post:
       tags: [Capability Registry]
       summary: Create capability version
       operationId: createCapabilityVersion
+      parameters:
+        - $ref: '#/components/parameters/PathUuidId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCapabilityVersionRequest'
+      responses:
+        '201':
+          description: Capability version created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CapabilityVersion'
+
+  /api/v2/capabilities/{id}/versions:
+    post:
+      tags: [Capability Registry]
+      summary: Create capability version
+      operationId: createCapabilityVersionAlias
       parameters:
         - $ref: '#/components/parameters/PathUuidId'
       requestBody:
@@ -177,6 +283,38 @@ paths:
       tags: [Skill Engine]
       summary: List skills
       operationId: listSkills
+      responses:
+        '200':
+          description: Skills
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Skill'
+
+  /api/v2/skills:
+    post:
+      tags: [Skill Engine]
+      summary: Register skill
+      operationId: registerSkillAlias
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterSkillRequest'
+      responses:
+        '201':
+          description: Skill created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Skill'
+    get:
+      tags: [Skill Engine]
+      summary: List skills
+      operationId: listSkillsAlias
       responses:
         '200':
           description: Skills
@@ -339,6 +477,113 @@ components:
         estimated_cost: { type: number }
         estimated_latency_ms: { type: integer }
 
+    AgentSession:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        context_type: { type: string }
+        context_id: { type: string, format: uuid }
+        started_at: { type: string, format: date-time }
+        last_activity: { type: string, format: date-time }
+        status:
+          type: string
+          enum: [ACTIVE, CLOSED]
+
+    AgentTask:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        session_id: { type: string, format: uuid }
+        intent: { type: string }
+        capability_id: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [PLANNED, RUNNING, COMPLETED, FAILED]
+        created_at: { type: string, format: date-time }
+        completed_at: { type: string, format: date-time }
+
+    ExecutionPlan:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        task_id: { type: string, format: uuid }
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              step_id: { type: string, format: uuid }
+              skill_id: { type: string, format: uuid }
+              order_index: { type: integer }
+              is_required: { type: boolean }
+        created_at: { type: string, format: date-time }
+
+    ExecutionStep:
+      type: object
+      properties:
+        step_id: { type: string, format: uuid }
+        plan_id: { type: string, format: uuid }
+        skill_id: { type: string, format: uuid }
+        order_index: { type: integer }
+        input_payload:
+          type: object
+          additionalProperties: true
+        status:
+          type: string
+          enum: [PENDING, RUNNING, COMPLETED, FAILED]
+        result_payload:
+          type: object
+          additionalProperties: true
+
+    SkillExecutionLog:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        execution_step_id: { type: string, format: uuid }
+        skill_id: { type: string, format: uuid }
+        resource_id: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [SUCCESS, FAILURE]
+        input_payload:
+          type: object
+          additionalProperties: true
+        output_payload:
+          type: object
+          additionalProperties: true
+        started_at: { type: string, format: date-time }
+        completed_at: { type: string, format: date-time }
+
+    AgentTaskExecution:
+      type: object
+      properties:
+        task:
+          $ref: '#/components/schemas/AgentTask'
+        plan:
+          $ref: '#/components/schemas/ExecutionPlan'
+        summary:
+          type: object
+          properties:
+            total_steps: { type: integer }
+            failed_steps: { type: integer }
+
+    AgentTaskDetail:
+      type: object
+      properties:
+        task:
+          $ref: '#/components/schemas/AgentTask'
+        plan:
+          $ref: '#/components/schemas/ExecutionPlan'
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExecutionStep'
+        execution_logs:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkillExecutionLog'
+
     Capability:
       type: object
       properties:
@@ -346,14 +591,19 @@ components:
         capability_key: { type: string }
         name: { type: string }
         description: { type: string }
-        domain: { type: string }
-        owner_team: { type: string }
+        domain:
+          type: string
+          enum: [PORTFOLIO, GOVERNANCE, MARKET, FINANCE, AI]
+        input_schema:
+          type: object
+          additionalProperties: true
+        output_schema:
+          type: object
+          additionalProperties: true
         status:
           type: string
-          enum: [DRAFT, ACTIVE, DEPRECATED]
-        risk_level:
-          type: string
-          enum: [LOW, MEDIUM, HIGH, CRITICAL]
+          enum: [ACTIVE, DEPRECATED]
+        created_at: { type: string, format: date-time }
 
     CapabilityVersion:
       type: object
@@ -373,13 +623,22 @@ components:
         id: { type: string, format: uuid }
         skill_key: { type: string }
         name: { type: string }
-        runtime:
+        type:
           type: string
-          enum: [SQL, HTTP, TERRAFORM, SCRIPT, LLM, WORKFLOW]
+          enum: [LLM, VECTOR_SEARCH, GRAPH_QUERY, HTTP_API, SQL_QUERY, WEBHOOK]
+        description: { type: string }
+        resource_id: { type: string, format: uuid }
+        input_schema:
+          type: object
+          additionalProperties: true
+        output_schema:
+          type: object
+          additionalProperties: true
+        timeout_seconds: { type: integer }
         status:
           type: string
-          enum: [DRAFT, ACTIVE, DEPRECATED]
-        owner_team: { type: string }
+          enum: [ACTIVE, DISABLED]
+        created_at: { type: string, format: date-time }
 
     SkillExecutionSummary:
       type: object
@@ -479,22 +738,53 @@ components:
         journey_run_id: { type: string, format: uuid }
         journey_step_run_id: { type: string, format: uuid }
         step_key: { type: string }
+        intent: { type: string }
+        capability_id: { type: string, format: uuid }
         context:
+          type: object
+          additionalProperties: true
+
+    CreateAgentSessionRequest:
+      type: object
+      required: [user_id, context_type, context_id]
+      properties:
+        user_id: { type: string, format: uuid }
+        context_type: { type: string }
+        context_id: { type: string, format: uuid }
+
+    SubmitAgentTaskRequest:
+      type: object
+      required: [session_id, intent]
+      properties:
+        session_id: { type: string, format: uuid }
+        intent: { type: string }
+        capability_id: { type: string, format: uuid }
+        input_payload:
+          type: object
+          additionalProperties: true
+        execution_context:
           type: object
           additionalProperties: true
 
     RegisterCapabilityRequest:
       type: object
-      required: [capability_key, name, domain]
+      required: [name, domain]
       properties:
         capability_key: { type: string }
         name: { type: string }
         description: { type: string }
-        domain: { type: string }
-        owner_team: { type: string }
-        risk_level:
+        domain:
           type: string
-          enum: [LOW, MEDIUM, HIGH, CRITICAL]
+          enum: [PORTFOLIO, GOVERNANCE, MARKET, FINANCE, AI]
+        input_schema:
+          type: object
+          additionalProperties: true
+        output_schema:
+          type: object
+          additionalProperties: true
+        status:
+          type: string
+          enum: [ACTIVE, DEPRECATED]
 
     CreateCapabilityVersionRequest:
       type: object
@@ -509,15 +799,31 @@ components:
 
     RegisterSkillRequest:
       type: object
-      required: [skill_key, name, runtime]
+      required: [name]
       properties:
         skill_key: { type: string }
         name: { type: string }
         description: { type: string }
+        type:
+          type: string
+          enum: [LLM, VECTOR_SEARCH, GRAPH_QUERY, HTTP_API, SQL_QUERY, WEBHOOK]
         runtime:
           type: string
-          enum: [SQL, HTTP, TERRAFORM, SCRIPT, LLM, WORKFLOW]
-        owner_team: { type: string }
+          enum: [SQL, HTTP, TERRAFORM, SCRIPT, LLM, WORKFLOW, VECTOR_SEARCH, GRAPH_QUERY, SQL_QUERY, HTTP_API, WEBHOOK]
+        resource_id: { type: string, format: uuid }
+        input_schema:
+          type: object
+          additionalProperties: true
+        output_schema:
+          type: object
+          additionalProperties: true
+        timeout_seconds: { type: integer }
+        status:
+          type: string
+          enum: [ACTIVE, DISABLED]
+        capability_id: { type: string, format: uuid }
+        execution_order: { type: integer }
+        is_required: { type: boolean }
 
     ExecuteSkillChainRequest:
       type: object

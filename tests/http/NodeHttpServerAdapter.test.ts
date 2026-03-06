@@ -391,19 +391,19 @@ test("v2 preview routes are disabled by default", async () => {
   }
 });
 
-test("v2 preview routes work when enabled", async () => {
+test("v2 preview routes work when enabled for legacy and alias paths", async () => {
   const { baseUrl, close } = await startServer({ v2PreviewEnabled: true });
   try {
     const capability = await callJson(
       baseUrl,
-      "/api/v2/capability-registry/capabilities",
+      "/api/v2/capabilities",
       {
         method: "POST",
         body: JSON.stringify({
-          capability_key: "risk-analysis",
           name: "Risk Analysis",
-          domain: "RISK",
-          risk_level: "HIGH",
+          domain: "GOVERNANCE",
+          input_schema: { proposal: "object" },
+          output_schema: { risk_report: "object" },
         }),
       },
       ADMIN_KEY,
@@ -411,30 +411,16 @@ test("v2 preview routes work when enabled", async () => {
     assert.equal(capability.response.status, 201);
     const capabilityId = (capability.body as { id: string }).id;
 
-    const capabilityVersion = await callJson(
-      baseUrl,
-      `/api/v2/capability-registry/capabilities/${capabilityId}/versions`,
-      {
-        method: "POST",
-        body: JSON.stringify({
-          version: 1,
-          contract: { input: "proposal", output: "risk_report" },
-          is_active: true,
-        }),
-      },
-      ADMIN_KEY,
-    );
-    assert.equal(capabilityVersion.response.status, 201);
-
     const skill = await callJson(
       baseUrl,
-      "/api/v2/skill-engine/skills",
+      "/api/v2/skills",
       {
         method: "POST",
         body: JSON.stringify({
-          skill_key: "query-sql-risk-db",
           name: "Query SQL Risk DB",
-          runtime: "SQL",
+          type: "SQL_QUERY",
+          capability_id: capabilityId,
+          execution_order: 1,
         }),
       },
       ADMIN_KEY,
@@ -456,6 +442,65 @@ test("v2 preview routes work when enabled", async () => {
     );
     assert.equal(template.response.status, 201);
     const templateId = (template.body as { id: string }).id;
+
+    const capabilityVersion = await callJson(
+      baseUrl,
+      `/api/v2/capabilities/${capabilityId}/versions`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          version: 2,
+          contract: { input: "proposal", output: "risk_report_v2" },
+          is_active: true,
+        }),
+      },
+      ADMIN_KEY,
+    );
+    assert.equal(capabilityVersion.response.status, 201);
+
+    const session = await callJson(
+      baseUrl,
+      "/api/v2/agent/sessions",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          user_id: "00000000-0000-0000-0000-000000000010",
+          context_type: "EPIC",
+          context_id: "00000000-0000-0000-0000-000000000011",
+        }),
+      },
+      SERVICE_KEY,
+    );
+    assert.equal(session.response.status, 201);
+    const sessionId = (session.body as { id: string }).id;
+
+    const task = await callJson(
+      baseUrl,
+      "/api/v2/agent/tasks",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          session_id: sessionId,
+          intent: "risk analysis",
+          capability_id: capabilityId,
+          input_payload: { proposal: "new customer onboarding" },
+        }),
+      },
+      SERVICE_KEY,
+    );
+    assert.equal(task.response.status, 201);
+    const taskBody = task.body as {
+      task: { id: string; status: string };
+      summary: { total_steps: number; failed_steps: number };
+    };
+    assert.equal(taskBody.task.status, "COMPLETED");
+    assert.equal(taskBody.summary.total_steps > 0, true);
+
+    const taskDetail = await callJson(baseUrl, `/api/v2/agent/tasks/${taskBody.task.id}`, { method: "GET" }, SERVICE_KEY);
+    assert.equal(taskDetail.response.status, 200);
+    const taskDetailBody = taskDetail.body as { steps: unknown[]; execution_logs: unknown[] };
+    assert.equal(taskDetailBody.steps.length > 0, true);
+    assert.equal(taskDetailBody.execution_logs.length > 0, true);
 
     const run = await callJson(
       baseUrl,
