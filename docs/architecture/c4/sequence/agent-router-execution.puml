@@ -1,0 +1,61 @@
+@startuml LeanAI_AgentRouter_Sequence
+title LeanAI - Agent Router Execution Flow
+
+actor User
+participant "HTTP Adapter V2\n(API)" as API
+participant "Application Layer\nUse Case" as APP
+participant "Capability Layer\n(Product Evaluation)" as CAP
+participant "Agent Router" as AGENT
+participant "Execution Planner" as PLAN
+participant "Skill Engine" as SKILL
+participant "PRiSM Policy Engine" as PRISM
+participant "Resource Registry" as RR
+participant "Knowledge Service\n(Vector + Graph)" as KNOW
+participant "LLM Provider" as LLM
+participant "Decision Intelligence Engine" as DI
+database "PostgreSQL" as DB
+collections "Vector DB / Knowledge Graph" as VDB
+
+User -> API : POST /api/v2/agent/tasks\nAnalyze Product Idea
+API -> APP : invoke UseCase(EvaluateIdea)
+
+APP -> CAP : evaluateProductIdea(context)
+CAP -> AGENT : requestCapabilityExecution()
+
+AGENT -> PLAN : generateExecutionPlan(capability)
+PLAN --> AGENT : plan\n(skills + order)
+
+AGENT -> SKILL : execute(step1: VectorSearch)
+SKILL -> PRISM : checkPolicy(skill,resource)
+PRISM --> SKILL : ALLOW
+SKILL -> RR : resolveResource(VectorDB)
+RR --> SKILL : connection details
+SKILL -> KNOW : queryContext()
+KNOW -> VDB : vector search
+VDB --> KNOW : context documents
+KNOW --> SKILL : search results
+SKILL --> AGENT : result(step1)
+
+AGENT -> SKILL : execute(step2: LLMAnalysis)
+SKILL -> PRISM : checkPolicy(LLM)
+PRISM --> SKILL : ALLOW
+SKILL -> RR : resolveResource(OpenAI)
+RR --> SKILL : endpoint + credentials
+SKILL -> LLM : prompt(context + task)
+LLM --> SKILL : analysis
+SKILL --> AGENT : result(step2)
+
+AGENT -> DI : computeDecisionScore()
+DI -> DB : fetch historical data
+DI -> KNOW : graph insights
+KNOW -> VDB : graph traversal
+VDB --> KNOW : related nodes
+KNOW --> DI : graph insights
+DI --> AGENT : recommendation + confidence
+
+AGENT -> APP : execution result
+APP -> DB : persist task + logs
+APP --> API : response payload
+API --> User : Decision Intelligence Result
+
+@enduml
