@@ -35,7 +35,10 @@ Variável:
 
 ```bash
 NEXT_PUBLIC_API_BASE_URL=http://localhost:3000
+NEXT_PUBLIC_API_KEY=
 ```
+
+Use `NEXT_PUBLIC_API_KEY` quando o backend estiver com `AUTH_ENABLED=true`.
 
 Geração de client OpenAPI:
 

@@ -1,4 +1,5 @@
 import { getRouteSpec } from "@/config/modules";
+import { RouteRuntimePanels } from "@/components/module/runtime/RouteRuntimePanels";
 
 export const ModulePage = ({ path }: { path: string }) => {
   const spec = getRouteSpec(path);
@@ -66,6 +67,8 @@ export const ModulePage = ({ path }: { path: string }) => {
           <button className="btn btn-primary">Apply</button>
         </div>
       </section>
+
+      <RouteRuntimePanels path={path} />
     </div>
   );
 };
