@@ -38,6 +38,18 @@ const specs: Record<string, RouteSpec> = {
     endpoints: ["GET /groups", "POST /groups"],
     components: ["GroupsTable", "GroupMembersEditor"],
   },
+  "/identity/api-keys": {
+    title: "API Keys",
+    module: "Identity",
+    endpoints: ["GET /api-keys", "POST /api-keys", "PATCH /api-keys/{id}", "DELETE /api-keys/{id}"],
+    components: ["ApiKeysTable", "ApiKeyCreator", "ApiKeyRevokeAction"],
+  },
+  "/identity/sessions": {
+    title: "Sessions",
+    module: "Identity",
+    endpoints: ["GET /sessions", "POST /sessions/revoke"],
+    components: ["SessionsTable", "SessionRevokeAction"],
+  },
   "/governance/gate-policies": {
     title: "Gate Policies",
     module: "Governance",
@@ -47,8 +59,8 @@ const specs: Record<string, RouteSpec> = {
   "/governance/prism-policies": {
     title: "PRiSM Policies",
     module: "Governance",
-    endpoints: ["GET /prism-policies", "POST /prism-policies"],
-    components: ["PolicyMatrix"],
+    endpoints: ["GET /api/v1/resource-registry/access-logs"],
+    components: ["PrismAccessMonitor", "PolicyMatrix"],
   },
   "/governance/compliance-rules": {
     title: "Compliance Rules",
@@ -71,8 +83,13 @@ const specs: Record<string, RouteSpec> = {
   "/ai/resource-mapping": {
     title: "Resource Mapping",
     module: "AI Platform",
-    endpoints: ["GET /api/v1/resource-registry/mappings", "POST /api/v1/resource-registry/mappings"],
-    components: ["ServiceResourceMatrix"],
+    endpoints: [
+      "POST /api/v1/resource-registry/mappings",
+      "GET /api/v1/resource-registry/services/{id}/resources",
+      "GET /api/v1/resource-registry/access-logs",
+      "POST /api/v1/resource-registry/access-logs",
+    ],
+    components: ["ServiceResourceMatrix", "AccessLogsTable", "PrismAccessRecorder"],
   },
   "/ai/skills": {
     title: "Skills",
@@ -95,7 +112,7 @@ const specs: Record<string, RouteSpec> = {
   "/knowledge/items": {
     title: "Knowledge Base",
     module: "Knowledge",
-    endpoints: ["GET /knowledge", "POST /knowledge"],
+    endpoints: ["GET /api/v1/knowledge-items", "POST /api/v1/knowledge-items"],
     components: ["KnowledgeTable", "KnowledgeEditor"],
   },
   "/knowledge/documents": {
@@ -110,6 +127,12 @@ const specs: Record<string, RouteSpec> = {
     endpoints: ["POST /api/v2/knowledge-graph/nodes", "POST /api/v2/knowledge-graph/edges"],
     components: ["GraphVisualization"],
   },
+  "/knowledge/embeddings": {
+    title: "Embeddings",
+    module: "Knowledge",
+    endpoints: ["GET /knowledge/embeddings", "POST /knowledge/embeddings/reindex"],
+    components: ["EmbeddingStatusTable", "ReindexAction"],
+  },
   "/workflow/stages": {
     title: "Journey Stages",
     module: "Workflow",
@@ -117,10 +140,16 @@ const specs: Record<string, RouteSpec> = {
     components: ["StageTable", "StageEditor"],
   },
   "/workflow/transitions": {
-    title: "Approval Rules",
+    title: "Transition Rules",
     module: "Workflow",
     endpoints: ["GET /workflow/transitions", "POST /workflow/transitions"],
-    components: ["WorkflowDiagramEditor"],
+    components: ["TransitionRulesTable", "TransitionRuleEditor"],
+  },
+  "/workflow/stage-artifacts": {
+    title: "Stage Artifacts",
+    module: "Workflow",
+    endpoints: ["GET /workflow/stage-artifacts", "POST /workflow/stage-artifacts"],
+    components: ["StageArtifactsMatrix", "ArtifactRequirementEditor"],
   },
   "/taxonomy/domains": {
     title: "Domains",
@@ -151,6 +180,24 @@ const specs: Record<string, RouteSpec> = {
     module: "Taxonomy",
     endpoints: ["GET /taxonomy/regulations", "POST /taxonomy/regulations"],
     components: ["RegulationTable", "RegulationForm"],
+  },
+  "/taxonomy/risk-types": {
+    title: "Risk Types",
+    module: "Taxonomy",
+    endpoints: ["GET /taxonomy/risk-types", "POST /taxonomy/risk-types"],
+    components: ["RiskTypeTable", "RiskTypeForm"],
+  },
+  "/taxonomy/business-units": {
+    title: "Business Units",
+    module: "Taxonomy",
+    endpoints: ["GET /taxonomy/business-units", "POST /taxonomy/business-units"],
+    components: ["BusinessUnitTable", "BusinessUnitForm"],
+  },
+  "/taxonomy/products": {
+    title: "Products",
+    module: "Taxonomy",
+    endpoints: ["GET /taxonomy/products", "POST /taxonomy/products"],
+    components: ["ProductsTable", "ProductForm"],
   },
   "/initiatives/board": {
     title: "Initiative Board",

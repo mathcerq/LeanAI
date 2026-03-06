@@ -20,6 +20,8 @@ export const navSections: NavSection[] = [
       { label: "Roles", path: "/identity/roles" },
       { label: "Permissions", path: "/identity/permissions" },
       { label: "Groups", path: "/identity/groups" },
+      { label: "API Keys", path: "/identity/api-keys" },
+      { label: "Sessions", path: "/identity/sessions" },
     ],
   },
   {
@@ -34,11 +36,11 @@ export const navSections: NavSection[] = [
     label: "AI Platform",
     items: [
       { label: "Resources", path: "/ai/resources" },
+      { label: "Services", path: "/ai/services" },
+      { label: "Resource Mapping", path: "/ai/resource-mapping" },
       { label: "Skills", path: "/ai/skills" },
       { label: "Skill Types", path: "/ai/skill-types" },
       { label: "Capabilities", path: "/ai/capabilities" },
-      { label: "Services", path: "/ai/services" },
-      { label: "Resource Mapping", path: "/ai/resource-mapping" },
     ],
   },
   {
@@ -47,13 +49,15 @@ export const navSections: NavSection[] = [
       { label: "Knowledge Base", path: "/knowledge/items" },
       { label: "Documents", path: "/knowledge/documents" },
       { label: "Graph", path: "/knowledge/graph" },
+      { label: "Embeddings", path: "/knowledge/embeddings" },
     ],
   },
   {
     label: "Workflow",
     items: [
       { label: "Journey Stages", path: "/workflow/stages" },
-      { label: "Approval Rules", path: "/workflow/transitions" },
+      { label: "Transition Rules", path: "/workflow/transitions" },
+      { label: "Stage Artifacts", path: "/workflow/stage-artifacts" },
     ],
   },
   {
@@ -64,6 +68,9 @@ export const navSections: NavSection[] = [
       { label: "Tags", path: "/taxonomy/tags" },
       { label: "Markets", path: "/taxonomy/markets" },
       { label: "Regulations", path: "/taxonomy/regulations" },
+      { label: "Risk Types", path: "/taxonomy/risk-types" },
+      { label: "Business Units", path: "/taxonomy/business-units" },
+      { label: "Products", path: "/taxonomy/products" },
     ],
   },
   {
