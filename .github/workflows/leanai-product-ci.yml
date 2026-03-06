@@ -1,0 +1,56 @@
+name: LeanAI Product Portal CI
+
+on:
+  push:
+    branches: ["frontend/leanai-product-portal", "main", "master"]
+    paths:
+      - "LeanAIProduct/**"
+      - ".github/workflows/leanai-product-ci.yml"
+  pull_request:
+    paths:
+      - "LeanAIProduct/**"
+      - ".github/workflows/leanai-product-ci.yml"
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: LeanAIProduct
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: LeanAIProduct/package.json
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+  docker-build:
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build portal image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./LeanAIProduct
+          file: ./LeanAIProduct/Dockerfile
+          push: false
+          tags: leanai-product-portal:ci

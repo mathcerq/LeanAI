@@ -22,6 +22,13 @@ npm run dev -- -p 3002
 
 Open: `http://localhost:3002`
 
+## Docker
+
+```bash
+docker build -t leanai-product-portal:local LeanAIProduct
+docker run --rm -p 3002:3000 leanai-product-portal:local
+```
+
 ## Environment
 
 ```bash
@@ -34,4 +41,3 @@ cp .env.example .env
 ## API
 
 Current implementation uses typed local wrappers in `src/lib/api/portal-api.ts`.
-
