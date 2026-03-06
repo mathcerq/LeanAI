@@ -3,10 +3,22 @@
 Estrutura atual:
 
 - `BackEnd/`: backend completo (API, migrations, testes, docs técnicas).
-- `AdminConsole/`: frontend administrativo (em construção).
+- `AdminConsole/`: frontend administrativo (Next.js + Tailwind + Zustand + TanStack Query).
 
-## Próximos passos sugeridos
+## Execução local
 
-1. Iniciar setup do frontend em `AdminConsole/` (framework, UI kit, rotas).
-2. Definir contrato de integração com o backend em `BackEnd/api/`.
-3. Padronizar pipeline CI/CD para os dois módulos.
+Backend:
+
+```bash
+cd BackEnd
+npm install
+npm run dev
+```
+
+Admin Console:
+
+```bash
+cd AdminConsole
+npm install
+npm run dev
+```

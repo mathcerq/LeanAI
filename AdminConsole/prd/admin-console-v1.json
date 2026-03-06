@@ -1,0 +1,11 @@
+{
+  "product": "LeanAI Platform",
+  "module": "Admin Console",
+  "version": "1.0",
+  "status": "baseline scaffold generated",
+  "notes": [
+    "Routes and modules initialized from provided PRD",
+    "RBAC layout scaffold active",
+    "OpenAPI generated client placeholder ready"
+  ]
+}

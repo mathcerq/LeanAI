@@ -1,0 +1,375 @@
+{
+  "product": "LeanAI Platform",
+  "module": "Admin Console",
+  "version": "1.0",
+  "frontend_stack": {
+    "framework": "Next.js",
+    "language": "TypeScript",
+    "ui": "React + Tailwind",
+    "state": "Zustand",
+    "data": "TanStack Query",
+    "api_client": "OpenAPI Generated Client"
+  },
+  "authentication": {
+    "type": "RBAC",
+    "roles": [
+      "SUPER_ADMIN",
+      "ADMIN",
+      "GOVERNANCE_MANAGER",
+      "AI_MANAGER",
+      "KNOWLEDGE_MANAGER",
+      "VIEWER"
+    ]
+  },
+  "layout": {
+    "main_sections": [
+      "Dashboard",
+      "Identity",
+      "Governance",
+      "AI Platform",
+      "Knowledge",
+      "Workflow",
+      "Taxonomy",
+      "Initiatives",
+      "System"
+    ]
+  },
+  "modules": {
+    "identity": {
+      "routes": [
+        "/identity/users",
+        "/identity/roles",
+        "/identity/permissions",
+        "/identity/groups"
+      ],
+      "entities": [
+        "User",
+        "Role",
+        "Permission",
+        "Group"
+      ],
+      "screens": [
+        {
+          "name": "Users List",
+          "components": [
+            "UsersTable",
+            "SearchBar",
+            "CreateUserButton"
+          ]
+        },
+        {
+          "name": "User Detail",
+          "components": [
+            "UserProfile",
+            "RoleAssignment",
+            "UserSessions",
+            "ActivityLog"
+          ]
+        },
+        {
+          "name": "Roles",
+          "components": [
+            "RolesTable",
+            "PermissionMatrix"
+          ]
+        }
+      ],
+      "api": [
+        "GET /users",
+        "POST /users",
+        "GET /users/{id}",
+        "PUT /users/{id}",
+        "DELETE /users/{id}",
+        "GET /roles",
+        "POST /roles"
+      ]
+    },
+    "taxonomy": {
+      "routes": [
+        "/taxonomy/domains",
+        "/taxonomy/categories",
+        "/taxonomy/tags",
+        "/taxonomy/markets",
+        "/taxonomy/regulations"
+      ],
+      "entities": [
+        "Domain",
+        "Category",
+        "Tag",
+        "Market",
+        "Regulation"
+      ],
+      "screens": [
+        {
+          "name": "Domains",
+          "components": [
+            "DomainTable",
+            "DomainForm"
+          ]
+        },
+        {
+          "name": "Categories",
+          "components": [
+            "CategoryTree",
+            "CategoryEditor"
+          ]
+        }
+      ],
+      "api": [
+        "GET /taxonomy/domains",
+        "POST /taxonomy/domains",
+        "GET /taxonomy/categories",
+        "POST /taxonomy/categories"
+      ]
+    },
+    "resources": {
+      "routes": [
+        "/ai/resources",
+        "/ai/services",
+        "/ai/resource-mapping"
+      ],
+      "entities": [
+        "Resource",
+        "Service",
+        "ServiceResourceMapping"
+      ],
+      "screens": [
+        {
+          "name": "Resources",
+          "components": [
+            "ResourceTable",
+            "ResourceForm",
+            "ConnectionTest"
+          ]
+        },
+        {
+          "name": "Service Mapping",
+          "components": [
+            "ServiceResourceMatrix"
+          ]
+        }
+      ],
+      "api": [
+        "GET /resources",
+        "POST /resources",
+        "GET /services",
+        "POST /services"
+      ]
+    },
+    "skills": {
+      "routes": [
+        "/ai/skills",
+        "/ai/skill-types"
+      ],
+      "entities": [
+        "Skill",
+        "SkillType",
+        "SkillSchema"
+      ],
+      "screens": [
+        {
+          "name": "Skill Catalog",
+          "components": [
+            "SkillTable",
+            "SkillEditor"
+          ]
+        },
+        {
+          "name": "Skill Detail",
+          "components": [
+            "SkillSchemaViewer",
+            "SkillExecutionTest"
+          ]
+        }
+      ],
+      "api": [
+        "GET /skills",
+        "POST /skills",
+        "GET /skills/{id}",
+        "PUT /skills/{id}"
+      ]
+    },
+    "capabilities": {
+      "routes": [
+        "/ai/capabilities"
+      ],
+      "entities": [
+        "Capability",
+        "CapabilitySkillMapping"
+      ],
+      "screens": [
+        {
+          "name": "Capabilities",
+          "components": [
+            "CapabilityTable",
+            "CapabilityEditor"
+          ]
+        },
+        {
+          "name": "Capability Designer",
+          "components": [
+            "SkillPipelineBuilder",
+            "CapabilitySchemaEditor"
+          ]
+        }
+      ],
+      "api": [
+        "GET /capabilities",
+        "POST /capabilities",
+        "PUT /capabilities/{id}"
+      ]
+    },
+    "knowledge": {
+      "routes": [
+        "/knowledge/items",
+        "/knowledge/documents",
+        "/knowledge/graph"
+      ],
+      "entities": [
+        "KnowledgeItem",
+        "Document",
+        "GraphNode",
+        "GraphEdge"
+      ],
+      "screens": [
+        {
+          "name": "Knowledge Library",
+          "components": [
+            "KnowledgeTable",
+            "UploadDocument"
+          ]
+        },
+        {
+          "name": "Graph Explorer",
+          "components": [
+            "GraphVisualization"
+          ]
+        }
+      ],
+      "api": [
+        "GET /knowledge",
+        "POST /knowledge",
+        "POST /knowledge/documents"
+      ]
+    },
+    "governance": {
+      "routes": [
+        "/governance/gate-policies",
+        "/governance/prism-policies"
+      ],
+      "entities": [
+        "GatePolicy",
+        "PrismPolicy"
+      ],
+      "screens": [
+        {
+          "name": "Gate Policies",
+          "components": [
+            "PolicyTable",
+            "PolicyEditor"
+          ]
+        },
+        {
+          "name": "PRiSM Policies",
+          "components": [
+            "PolicyMatrix"
+          ]
+        }
+      ],
+      "api": [
+        "GET /gate-policies",
+        "POST /gate-policies",
+        "GET /prism-policies",
+        "POST /prism-policies"
+      ]
+    },
+    "workflow": {
+      "routes": [
+        "/workflow/stages",
+        "/workflow/transitions"
+      ],
+      "entities": [
+        "Stage",
+        "Transition",
+        "StagePolicy"
+      ],
+      "screens": [
+        {
+          "name": "Journey Stages",
+          "components": [
+            "StageTable",
+            "StageEditor"
+          ]
+        },
+        {
+          "name": "Workflow Designer",
+          "components": [
+            "WorkflowDiagramEditor"
+          ]
+        }
+      ],
+      "api": [
+        "GET /workflow/stages",
+        "POST /workflow/stages"
+      ]
+    },
+    "initiatives": {
+      "routes": [
+        "/initiatives/board",
+        "/initiatives/teams"
+      ],
+      "entities": [
+        "Initiative",
+        "Team",
+        "Participation"
+      ],
+      "screens": [
+        {
+          "name": "Initiative Board",
+          "components": [
+            "InitiativeTable",
+            "InitiativeDetail"
+          ]
+        },
+        {
+          "name": "Team Management",
+          "components": [
+            "TeamTable",
+            "TeamEditor"
+          ]
+        }
+      ],
+      "api": [
+        "GET /initiatives",
+        "GET /teams",
+        "POST /teams"
+      ]
+    },
+    "system": {
+      "routes": [
+        "/system/logs",
+        "/system/metrics",
+        "/system/health"
+      ],
+      "screens": [
+        {
+          "name": "System Metrics",
+          "components": [
+            "MetricsDashboard"
+          ]
+        },
+        {
+          "name": "Execution Logs",
+          "components": [
+            "LogViewer"
+          ]
+        }
+      ],
+      "api": [
+        "GET /metrics",
+        "GET /logs",
+        "GET /health"
+      ]
+    }
+  }
+}
