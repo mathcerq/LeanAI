@@ -7,6 +7,18 @@ Estrutura atual:
 
 ## Execução local
 
+Comando único (recomendado):
+
+```bash
+bash scripts/run-local.sh
+```
+
+Esse script:
+- valida `docker`, `node`, `npm` e `curl`
+- sobe o backend com Docker Compose (`BackEnd`)
+- aguarda healthcheck em `http://localhost:3000/health/live`
+- inicia o Admin Console em `http://localhost:3001`
+
 Backend:
 
 ```bash
