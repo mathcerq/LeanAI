@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { LeanPortfolioHttpHandlers } from "./LeanPortfolioHttpHandlers";
+import { LeanPortfolioV2PreviewHandlers } from "./LeanPortfolioV2PreviewHandlers";
 import { ApiKeyAuthorizer, AuthRole, createApiKeyAuthorizer } from "./ApiKeyAuth";
 import { isAppError } from "../../application/errors";
 import {
@@ -62,6 +63,8 @@ interface StartServerOptions {
     enabled: boolean;
     keys: Record<string, AuthRole>;
   };
+  v2PreviewEnabled?: boolean;
+  v2Handlers?: LeanPortfolioV2PreviewHandlers;
   readinessCheck?: (() => Promise<void>) | undefined;
   logger?: ServerLogger;
 }
@@ -135,6 +138,121 @@ export const startNodeHttpServer = (
             message: "dependencies unavailable",
           });
         }
+      }
+
+      if (path.startsWith("/api/v2/")) {
+        if (!options.v2PreviewEnabled || !options.v2Handlers) {
+          return respond(404, { message: "v2 preview disabled" });
+        }
+
+        if (method === "POST" && path === "/api/v2/journeys/templates") {
+          if (!guard(authorizer, authContext, ["ADMIN"], respond)) return;
+          const body = await parseJsonBody(req);
+          const response = await options.v2Handlers.createJourneyTemplate(body);
+          return respond(response.status, response.body);
+        }
+
+        if (method === "GET" && path === "/api/v2/journeys/templates") {
+          if (!guard(authorizer, authContext, ["ADMIN", "AUDITOR", "SERVICE"], respond)) return;
+          const response = await options.v2Handlers.listJourneyTemplates();
+          return respond(response.status, response.body);
+        }
+
+        if (method === "POST" && path === "/api/v2/journeys/runs") {
+          if (!guard(authorizer, authContext, ["ADMIN", "SERVICE"], respond)) return;
+          const body = await parseJsonBody(req);
+          const response = await options.v2Handlers.startJourneyRun(body);
+          return respond(response.status, response.body);
+        }
+
+        const v2JourneyRunMatch = path.match(/^\/api\/v2\/journeys\/runs\/([^/]+)$/);
+        if (method === "GET" && v2JourneyRunMatch) {
+          if (!guard(authorizer, authContext, ["ADMIN", "AUDITOR", "SERVICE"], respond)) return;
+          const id = validateUuidParam(v2JourneyRunMatch[1]);
+          if (!id.ok) return respondValidation(id.message);
+          const response = await options.v2Handlers.getJourneyRun(id.value);
+          return respond(response.status, response.body);
+        }
+
+        if (method === "POST" && path === "/api/v2/agent-router/route") {
+          if (!guard(authorizer, authContext, ["ADMIN", "SERVICE"], respond)) return;
+          const body = await parseJsonBody(req);
+          const response = await options.v2Handlers.routeJourneyStep(body);
+          return respond(response.status, response.body);
+        }
+
+        if (method === "POST" && path === "/api/v2/capability-registry/capabilities") {
+          if (!guard(authorizer, authContext, ["ADMIN"], respond)) return;
+          const body = await parseJsonBody(req);
+          const response = await options.v2Handlers.registerCapability(body);
+          return respond(response.status, response.body);
+        }
+
+        if (method === "GET" && path === "/api/v2/capability-registry/capabilities") {
+          if (!guard(authorizer, authContext, ["ADMIN", "AUDITOR", "SERVICE"], respond)) return;
+          const response = await options.v2Handlers.listCapabilities();
+          return respond(response.status, response.body);
+        }
+
+        const v2CapabilityVersionMatch = path.match(/^\/api\/v2\/capability-registry\/capabilities\/([^/]+)\/versions$/);
+        if (method === "POST" && v2CapabilityVersionMatch) {
+          if (!guard(authorizer, authContext, ["ADMIN"], respond)) return;
+          const id = validateUuidParam(v2CapabilityVersionMatch[1]);
+          if (!id.ok) return respondValidation(id.message);
+          const body = await parseJsonBody(req);
+          const response = await options.v2Handlers.createCapabilityVersion(id.value, body);
+          return respond(response.status, response.body);
+        }
+
+        if (method === "POST" && path === "/api/v2/skill-engine/skills") {
+          if (!guard(authorizer, authContext, ["ADMIN"], respond)) return;
+          const body = await parseJsonBody(req);
+          const response = await options.v2Handlers.registerSkill(body);
+          return respond(response.status, response.body);
+        }
+
+        if (method === "GET" && path === "/api/v2/skill-engine/skills") {
+          if (!guard(authorizer, authContext, ["ADMIN", "AUDITOR", "SERVICE"], respond)) return;
+          const response = await options.v2Handlers.listSkills();
+          return respond(response.status, response.body);
+        }
+
+        if (method === "POST" && path === "/api/v2/skill-engine/execute") {
+          if (!guard(authorizer, authContext, ["ADMIN", "SERVICE"], respond)) return;
+          const body = await parseJsonBody(req);
+          const response = await options.v2Handlers.executeSkillChain(body);
+          return respond(response.status, response.body);
+        }
+
+        if (method === "POST" && path === "/api/v2/decision-intelligence/evaluate") {
+          if (!guard(authorizer, authContext, ["ADMIN", "SERVICE"], respond)) return;
+          const body = await parseJsonBody(req);
+          const response = await options.v2Handlers.evaluateDecision(body);
+          return respond(response.status, response.body);
+        }
+
+        if (method === "POST" && path === "/api/v2/governance-ai/checks") {
+          if (!guard(authorizer, authContext, ["ADMIN", "SERVICE"], respond)) return;
+          const body = await parseJsonBody(req);
+          const response = await options.v2Handlers.runGovernanceChecks(body);
+          return respond(response.status, response.body);
+        }
+
+        if (method === "POST" && path === "/api/v2/knowledge-graph/nodes") {
+          if (!guard(authorizer, authContext, ["ADMIN", "SERVICE"], respond)) return;
+          const body = await parseJsonBody(req);
+          const response = await options.v2Handlers.upsertKnowledgeNode(body);
+          return respond(response.status, response.body);
+        }
+
+        if (method === "POST" && path === "/api/v2/knowledge-graph/edges") {
+          if (!guard(authorizer, authContext, ["ADMIN", "SERVICE"], respond)) return;
+          const body = await parseJsonBody(req);
+          const response = await options.v2Handlers.linkKnowledgeEdge(body);
+          return respond(response.status, response.body);
+        }
+
+        return respond(404, { message: "v2 route not found" });
       }
 
       if (method === "POST" && path === "/api/v1/epics") {
@@ -419,6 +537,7 @@ export const startNodeHttpServer = (
   logger.info("http_server_started", {
     port,
     authEnabled: options.auth?.enabled ?? false,
+    v2PreviewEnabled: options.v2PreviewEnabled ?? false,
   });
   return server;
 };

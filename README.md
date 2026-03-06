@@ -117,6 +117,16 @@ export AUTH_API_KEYS="admin-key:ADMIN,auditor-key:AUDITOR,svc-key:SERVICE"
 npm run dev
 ```
 
+Convivência técnica V1 + V2 (preview):
+
+```bash
+export V2_PREVIEW_ENABLED=true
+npm run dev
+```
+
+- `V1`: endpoints em `/api/v1/*` (estável)
+- `V2 preview`: endpoints em `/api/v2/*` (experimental)
+
 Header:
 
 - `x-api-key: <your-key>`

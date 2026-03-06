@@ -41,6 +41,7 @@ import { PrismPolicyService } from "../../application/services/PrismPolicyServic
 import { ResourceRegistryQueryService } from "../../application/services/ResourceRegistryQueryService";
 import { SystemClockAdapter, IncrementalIdGenerator } from "./SystemAdapters";
 import { LeanPortfolioHttpHandlers } from "../../adapters/http/LeanPortfolioHttpHandlers";
+import { LeanPortfolioV2PreviewHandlers } from "../../adapters/http/LeanPortfolioV2PreviewHandlers";
 import { EpicStage } from "../../domain/epic/types";
 import { GatePolicy } from "../../domain/governance/types";
 import { createSystemIntegrations } from "./IntegrationFactory";
@@ -219,6 +220,7 @@ export const buildApp = () => {
     resourceRegistryQueries,
     approvals,
   });
+  const httpV2 = new LeanPortfolioV2PreviewHandlers(clock);
 
   return {
     ids,
@@ -278,5 +280,6 @@ export const buildApp = () => {
       resourceRegistryQueries,
     },
     http,
+    httpV2,
   };
 };

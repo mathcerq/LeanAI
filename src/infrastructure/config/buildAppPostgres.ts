@@ -17,6 +17,7 @@ import {
   PostgresTeamRepository,
 } from "../../adapters/database/postgres/PostgresRepositories";
 import { LeanPortfolioHttpHandlers } from "../../adapters/http/LeanPortfolioHttpHandlers";
+import { LeanPortfolioV2PreviewHandlers } from "../../adapters/http/LeanPortfolioV2PreviewHandlers";
 import { GovernanceQueryService } from "../../application/services/GovernanceQueryService";
 import { InsightsQueryService } from "../../application/services/InsightsQueryService";
 import { InitiativeBoardQueryService, EpicQueryService } from "../../application/services/QueryServices";
@@ -170,6 +171,7 @@ export const buildAppPostgres = (databaseUrl: string) => {
     resourceRegistryQueries,
     approvals,
   });
+  const httpV2 = new LeanPortfolioV2PreviewHandlers(clock);
 
   return {
     db,
@@ -230,5 +232,6 @@ export const buildAppPostgres = (databaseUrl: string) => {
       resourceRegistryQueries,
     },
     http,
+    httpV2,
   };
 };

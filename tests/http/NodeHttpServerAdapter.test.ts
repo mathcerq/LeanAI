@@ -9,7 +9,7 @@ const ADMIN_KEY = "admin-key";
 const AUDITOR_KEY = "auditor-key";
 const SERVICE_KEY = "service-key";
 
-const startServer = async (readinessCheck?: () => Promise<void>) => {
+const startServer = async (options?: { readinessCheck?: () => Promise<void>; v2PreviewEnabled?: boolean }) => {
   const app = buildApp();
   const server = startNodeHttpServer(app.http, {
     port: 0,
@@ -21,7 +21,9 @@ const startServer = async (readinessCheck?: () => Promise<void>) => {
         [SERVICE_KEY]: "SERVICE",
       },
     },
-    readinessCheck,
+    readinessCheck: options?.readinessCheck,
+    v2PreviewEnabled: options?.v2PreviewEnabled ?? false,
+    v2Handlers: app.httpV2,
   });
 
   await once(server, "listening");
@@ -72,8 +74,10 @@ test("health endpoints return liveness and readiness", async () => {
 });
 
 test("readiness endpoint returns 503 when dependency check fails", async () => {
-  const { baseUrl, close } = await startServer(async () => {
-    throw new Error("database offline");
+  const { baseUrl, close } = await startServer({
+    readinessCheck: async () => {
+      throw new Error("database offline");
+    },
   });
   try {
     const ready = await callJson(baseUrl, "/health/ready");
@@ -371,6 +375,142 @@ test("structure, gate policies, collaboration map and insights endpoints work", 
     const approvalInsights = await callJson(baseUrl, "/api/v1/insights/approvals", { method: "GET" }, AUDITOR_KEY);
     assert.equal(approvalInsights.response.status, 200);
     assert.ok((approvalInsights.body as { byDepartment?: object }).byDepartment);
+  } finally {
+    await close();
+  }
+});
+
+test("v2 preview routes are disabled by default", async () => {
+  const { baseUrl, close } = await startServer();
+  try {
+    const response = await callJson(baseUrl, "/api/v2/journeys/templates", { method: "GET" }, ADMIN_KEY);
+    assert.equal(response.response.status, 404);
+    assert.match(String((response.body as { message?: string }).message), /v2 preview disabled/i);
+  } finally {
+    await close();
+  }
+});
+
+test("v2 preview routes work when enabled", async () => {
+  const { baseUrl, close } = await startServer({ v2PreviewEnabled: true });
+  try {
+    const capability = await callJson(
+      baseUrl,
+      "/api/v2/capability-registry/capabilities",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          capability_key: "risk-analysis",
+          name: "Risk Analysis",
+          domain: "RISK",
+          risk_level: "HIGH",
+        }),
+      },
+      ADMIN_KEY,
+    );
+    assert.equal(capability.response.status, 201);
+    const capabilityId = (capability.body as { id: string }).id;
+
+    const capabilityVersion = await callJson(
+      baseUrl,
+      `/api/v2/capability-registry/capabilities/${capabilityId}/versions`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          version: 1,
+          contract: { input: "proposal", output: "risk_report" },
+          is_active: true,
+        }),
+      },
+      ADMIN_KEY,
+    );
+    assert.equal(capabilityVersion.response.status, 201);
+
+    const skill = await callJson(
+      baseUrl,
+      "/api/v2/skill-engine/skills",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          skill_key: "query-sql-risk-db",
+          name: "Query SQL Risk DB",
+          runtime: "SQL",
+        }),
+      },
+      ADMIN_KEY,
+    );
+    assert.equal(skill.response.status, 201);
+    const skillId = (skill.body as { id: string }).id;
+
+    const template = await callJson(
+      baseUrl,
+      "/api/v2/journeys/templates",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          name: "Onboarding",
+          created_by: "00000000-0000-0000-0000-000000000001",
+        }),
+      },
+      ADMIN_KEY,
+    );
+    assert.equal(template.response.status, 201);
+    const templateId = (template.body as { id: string }).id;
+
+    const run = await callJson(
+      baseUrl,
+      "/api/v2/journeys/runs",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          template_id: templateId,
+          created_by: "00000000-0000-0000-0000-000000000001",
+        }),
+      },
+      SERVICE_KEY,
+    );
+    assert.equal(run.response.status, 201);
+    const runId = (run.body as { id: string }).id;
+
+    const route = await callJson(
+      baseUrl,
+      "/api/v2/agent-router/route",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          journey_run_id: runId,
+          step_key: "credit_analysis",
+          context: { profile: "new_customer" },
+        }),
+      },
+      SERVICE_KEY,
+    );
+    assert.equal(route.response.status, 200);
+    const routeBody = route.body as {
+      journey_step_run_id: string;
+      selected_skill_chain: Array<{ skill_id: string; skill_version_id: string }>;
+    };
+    assert.equal(routeBody.selected_skill_chain.length > 0, true);
+
+    const execute = await callJson(
+      baseUrl,
+      "/api/v2/skill-engine/execute",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          journey_step_run_id: routeBody.journey_step_run_id,
+          skill_chain: [
+            {
+              skill_id: skillId,
+              skill_version_id: routeBody.selected_skill_chain[0]?.skill_version_id,
+            },
+          ],
+        }),
+      },
+      SERVICE_KEY,
+    );
+    assert.equal(execute.response.status, 200);
+    assert.equal((execute.body as { status?: string }).status, "COMPLETED");
   } finally {
     await close();
   }

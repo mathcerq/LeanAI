@@ -22,6 +22,12 @@ Autenticação:
   - `SERVICE`
   - `USER`
 
+Convivência V1 + V2 preview:
+
+- `V2_PREVIEW_ENABLED=true|false` (default `false`)
+- Quando `true`, endpoints `/api/v2/*` são habilitados em modo preview.
+- Quando `false`, `/api/v2/*` responde `404` com mensagem `v2 preview disabled`.
+
 Integrações opcionais:
 
 - LLM real:
