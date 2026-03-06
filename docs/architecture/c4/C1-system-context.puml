@@ -1,0 +1,29 @@
+@startuml C1_System_Context_LeanAI
+!includeurl https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+LAYOUT_LEFT_RIGHT()
+
+Person(exec, "Executivo", "Toma decisão final de aprovação, rejeição ou rework.")
+Person(pm, "Produto/Marketing", "Cria e estrutura propostas de iniciativa.")
+Person(team, "Times da Organização", "Entram nas iniciativas aprovadas.")
+Person(auditor, "Auditoria/Compliance", "Consulta governança e trilhas PRiSM.")
+
+System(leanai, "LeanAI Platform", "Lean Portfolio + AI Governance com convivência V1 (MPC) e V2 (Agentic).")
+
+System_Ext(jira, "Jira", "Gestão de épicos/stories.")
+System_Ext(llm, "LLM Providers", "Análises e geração assistida por IA.")
+System_Ext(publicApis, "APIs Públicas", "Fontes externas para skills.")
+System_Ext(eventBus, "Event Bus/Webhooks", "Eventos e integrações assíncronas.")
+System_Ext(knowledgeStore, "Vector DB / Graph Store", "Contexto semântico e grafo de conhecimento.")
+
+Rel(pm, leanai, "Cria e evolui propostas", "HTTPS/JSON")
+Rel(exec, leanai, "Registra decisão executiva", "HTTPS/JSON")
+Rel(team, leanai, "Participa no Initiative Board", "HTTPS/JSON")
+Rel(auditor, leanai, "Consulta insights, governança e auditoria", "HTTPS/JSON")
+
+Rel(leanai, jira, "Cria/atualiza itens", "Adapter")
+Rel(leanai, llm, "Executa assessment e skills LLM", "Adapter")
+Rel(leanai, publicApis, "Executa skills HTTP API", "Adapter")
+Rel(leanai, eventBus, "Publica eventos de domínio", "Adapter")
+Rel(leanai, knowledgeStore, "Consulta/atualiza contexto", "Adapter")
+
+@enduml

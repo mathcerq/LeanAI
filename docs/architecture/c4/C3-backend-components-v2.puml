@@ -1,0 +1,76 @@
+@startuml C3_Backend_Components_LeanAI_V2
+!includeurl https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+LAYOUT_TOP_DOWN()
+
+Container_Boundary(api, "Backend API (Hexagonal)") {
+  Component(httpV1, "HTTP Adapter V1", "Node HTTP", "MPC: Epics, Approvals, Decision, Initiative Board.")
+  Component(httpV2, "HTTP Adapter V2", "Node HTTP", "Agentic APIs: Agent Router, Capabilities, Skills, DI, Governance AI.")
+
+  Component(app, "Application Layer / Use Cases", "TypeScript", "Orquestra casos de uso e fluxo da plataforma.")
+  Component(domain, "Domain Layer", "TypeScript", "Entidades e regras de negócio puras.")
+  Component(ports, "Ports", "Interfaces", "Contratos de repositórios e integrações.")
+
+  Component(capLayer, "Capability Layer", "V2", "Capacidades de negócio reutilizáveis.")
+  Component(agent, "Agent Router", "V2", "Seleciona capability e rota de execução por contexto.")
+  Component(execPlan, "Execution Plan", "V2", "Plano de steps para execução.")
+  Component(skillEngine, "Skill Engine + Catalog", "V2", "Executa skills com governança e rastreabilidade.")
+
+  Component(resourceRegistry, "Resource Registry", "V1+", "Cadastro de APIs/LLMs e mapeamento serviço->recurso.")
+  Component(prism, "PRiSM Policy Engine", "V1+", "Validação de acesso e trilha de auditoria.")
+
+  Component(decisionIntel, "Decision Intelligence Engine", "V2", "Recomendação, score e confiança.")
+  Component(governanceAI, "Governance AI", "V2", "Checks de política e bloqueios de governança.")
+
+  Component(knowledge, "Knowledge Service", "V2", "RAG + Graph context.")
+  Component(vectorSearch, "Vector Search", "V2", "Semantic retrieval.")
+  Component(graphTraversal, "Graph Traversal", "V2", "Consultas e expansão de contexto no grafo.")
+  Component(docRetrieval, "Document Retrieval", "V2", "Recuperação de documentos e evidências.")
+
+  Component(dbAdapters, "DB Adapters", "Postgres/InMemory", "Implementação de repositórios.")
+  Component(integrationAdapters, "Integration Adapters", "AI/Jira/Event/HTTP", "Conectores externos de execução.")
+}
+
+ContainerDb(postgres, "PostgreSQL", "PostgreSQL", "Dados V1 + V2 + PRiSM.")
+System_Ext(llm, "LLM Providers", "External")
+System_Ext(jira, "Jira", "External")
+System_Ext(eventBus, "Event Bus/Webhooks", "External")
+System_Ext(publicApis, "Public APIs", "External")
+System_Ext(knowledgeStore, "Vector DB / Graph Store", "External")
+
+Rel(httpV1, app, "Invoca")
+Rel(httpV2, app, "Invoca")
+
+Rel(app, domain, "Aplica regras")
+Rel(app, ports, "Depende de")
+Rel(ports, dbAdapters, "Implementado por")
+Rel(ports, integrationAdapters, "Implementado por")
+
+Rel(app, capLayer, "Invoca")
+Rel(capLayer, agent, "Orquestra execução")
+Rel(agent, execPlan, "Gera plano")
+Rel(execPlan, skillEngine, "Ordena execução por step")
+Rel(agent, skillEngine, "Dispara execução de skills")
+
+Rel(skillEngine, resourceRegistry, "Resolve recurso alvo")
+Rel(resourceRegistry, prism, "Valida política por recurso")
+Rel(prism, skillEngine, "Autoriza/bloqueia execução")
+Rel(skillEngine, integrationAdapters, "Executa")
+
+Rel(app, decisionIntel, "Invoca")
+Rel(decisionIntel, governanceAI, "Submete para checks")
+
+Rel(skillEngine, knowledge, "Consulta contexto")
+Rel(knowledge, vectorSearch, "Usa")
+Rel(knowledge, graphTraversal, "Usa")
+Rel(knowledge, docRetrieval, "Usa")
+
+Rel(dbAdapters, postgres, "Lê/Grava")
+Rel(integrationAdapters, llm, "Calls")
+Rel(integrationAdapters, jira, "Calls")
+Rel(integrationAdapters, eventBus, "Publishes")
+Rel(integrationAdapters, publicApis, "Calls")
+Rel(vectorSearch, knowledgeStore, "Query")
+Rel(graphTraversal, knowledgeStore, "Traversal")
+Rel(docRetrieval, postgres, "Fetch")
+
+@enduml

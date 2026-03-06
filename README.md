@@ -28,6 +28,7 @@ Estados do fluxo principal do `Epic`:
 - `docs/use-cases-and-ports.md`: catálogo de use cases e contratos de portas.
 - `docs/v2-architecture-blueprint.md`: blueprint da arquitetura V2 (Agent Router, Capability, Skill, Decision/Governance).
 - `docs/v2-use-cases-and-ports.md`: catálogo V2 de use cases, ports e eventos.
+- `docs/architecture/c4/`: diagramas C4 (`C1`, `C2`, `C3`) da solução completa.
 - `db/migrations/001_mpc_1_0_init.sql`: esquema Postgres inicial.
 - `db/migrations/004_v2_agentic_core.sql`: esquema inicial da arquitetura agentic V2.
 - `db/migrations/005_agent_router_skill_catalog.sql`: extensões V2 para Agent Router + Capability/Skill Catalog.

@@ -1,0 +1,28 @@
+@startuml C2_Container_LeanAI
+!includeurl https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+LAYOUT_LEFT_RIGHT()
+
+Person(user, "Usuários LeanAI", "Executivos, Produto, Times e Auditoria.")
+
+System_Boundary(leanai, "LeanAI Platform") {
+  Container(frontend, "Frontend (branch frontend/mvp-ui)", "Web UI", "Interface de uso da plataforma.")
+  Container(api, "Backend API", "Node.js + TypeScript", "Arquitetura hexagonal com endpoints /api/v1 e /api/v2.")
+  ContainerDb(postgres, "PostgreSQL", "PostgreSQL", "Dados transacionais V1, V2 e PRiSM.")
+}
+
+System_Ext(llm, "LLM Providers", "OpenAI/Outros")
+System_Ext(jira, "Jira", "Gestão de backlog")
+System_Ext(publicApis, "APIs Públicas", "Dados externos")
+System_Ext(eventBus, "Event Bus/Webhooks", "Integrações e eventos")
+System_Ext(knowledgeStore, "Vector DB / Graph Store", "Memória semântica e grafo")
+
+Rel(user, frontend, "Usa")
+Rel(frontend, api, "Consome API", "HTTPS/JSON")
+Rel(api, postgres, "Lê/Grava", "SQL")
+Rel(api, llm, "Assessment/skills de IA", "HTTPS")
+Rel(api, jira, "Publica itens", "HTTPS")
+Rel(api, publicApis, "Executa skills HTTP", "HTTPS")
+Rel(api, eventBus, "Publica eventos", "HTTP/Webhook")
+Rel(api, knowledgeStore, "Vector search / graph query", "HTTPS")
+
+@enduml
