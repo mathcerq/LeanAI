@@ -1,0 +1,128 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import "./leaderx-design-system.css";
+
+:root {
+  --portal-sidebar-w: 270px;
+  --portal-topbar-h: 66px;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  background: var(--dk-bg);
+  color: var(--dk-text);
+}
+
+.portal-shell {
+  display: flex;
+  min-height: 100vh;
+}
+
+.portal-main {
+  margin-left: var(--portal-sidebar-w);
+  flex: 1;
+  min-width: 0;
+}
+
+.portal-content {
+  padding: 24px;
+  max-width: 1600px;
+  margin: 0 auto;
+}
+
+.portal-sidebar {
+  width: var(--portal-sidebar-w);
+  background: var(--dk-bg2);
+  border-right: 1px solid var(--dk-border);
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 45;
+  overflow-y: auto;
+  transition: transform 0.28s ease;
+}
+
+.portal-topbar {
+  height: var(--portal-topbar-h);
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  border-bottom: 1px solid var(--dk-border);
+  background: color-mix(in srgb, var(--dk-bg2) 88%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.portal-grid {
+  display: grid;
+  gap: 16px;
+}
+
+.section-card {
+  background: var(--dk-surface);
+  border: 1px solid var(--dk-border);
+  border-radius: 14px;
+}
+
+.portal-workspace-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) 340px;
+}
+
+.ai-side-panel {
+  position: sticky;
+  top: calc(var(--portal-topbar-h) + 14px);
+  align-self: start;
+}
+
+.kpi-card {
+  background: var(--dk-surface);
+  border: 1px solid var(--dk-border);
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  border: 1px solid var(--dk-border);
+  background: var(--dk-surface2);
+}
+
+@media (max-width: 1180px) {
+  .portal-workspace-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ai-side-panel {
+    position: static;
+  }
+}
+
+@media (max-width: 960px) {
+  .portal-main {
+    margin-left: 0;
+  }
+
+  .portal-sidebar {
+    transform: translateX(-100%);
+  }
+
+  .portal-sidebar.open {
+    transform: translateX(0);
+    box-shadow: 24px 0 60px rgba(0, 0, 0, 0.5);
+  }
+
+  .portal-content {
+    padding: 16px;
+  }
+}
