@@ -1,19 +1,16 @@
-FROM node:22-alpine AS builder
-WORKDIR /app
-COPY package*.json tsconfig.json ./
-RUN npm install
-COPY src ./src
-RUN npx tsc
+FROM node:22-alpine
 
-FROM node:22-alpine AS runner
 WORKDIR /app
+
+COPY package*.json ./
+RUN npm install --omit=dev && npm install tsx
+
+COPY src ./src
+COPY tsconfig.json ./
+
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV APP_STORAGE=postgres
 
-COPY package*.json ./
-RUN npm install --omit=dev
-COPY --from=builder /app/dist ./dist
-
 EXPOSE 3000
-CMD ["node", "dist/infrastructure/config/startServer.js"]
+CMD ["npx", "tsx", "src/infrastructure/config/startServer.ts"]
