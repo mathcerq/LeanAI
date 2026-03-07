@@ -4,7 +4,7 @@ import { AppProviders } from "@/providers/AppProviders";
 import "./globals.css";
 
 const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dm-sans" });
-const dmMono = DM_Mono({ subsets: ["latin"], variable: "--font-dm-mono" });
+const dmMono = DM_Mono({ weight: ["300", "400", "500"], subsets: ["latin"], variable: "--font-dm-mono" });
 const playfair = Playfair_Display({ subsets: ["latin"], variable: "--font-playfair" });
 
 export const metadata: Metadata = {
