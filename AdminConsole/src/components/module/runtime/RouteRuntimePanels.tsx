@@ -12,6 +12,10 @@ import { SkillsRuntimePanel } from "@/components/module/runtime/SkillsRuntimePan
 import { ResourceRegistryRuntimePanel } from "@/components/module/runtime/ResourceRegistryRuntimePanel";
 import { KnowledgeRuntimePanel } from "@/components/module/runtime/KnowledgeRuntimePanel";
 import { WorkflowRuntimePanel } from "@/components/module/runtime/WorkflowRuntimePanel";
+import { TeamsRuntimePanel } from "@/components/module/runtime/TeamsRuntimePanel";
+import { CollaborationMapRuntimePanel } from "@/components/module/runtime/CollaborationMapRuntimePanel";
+import { SystemLogsRuntimePanel } from "@/components/module/runtime/SystemLogsRuntimePanel";
+import { SystemMetricsRuntimePanel } from "@/components/module/runtime/SystemMetricsRuntimePanel";
 
 export const RouteRuntimePanels = ({ path }: { path: string }) => {
   if (path === "/dashboard") return <DashboardRuntimePanel />;
@@ -25,6 +29,10 @@ export const RouteRuntimePanels = ({ path }: { path: string }) => {
   if (path === "/governance/gate-policies") return <GatePoliciesRuntimePanel />;
   if (path === "/governance/prism-policies" || path === "/governance/compliance-rules") return <GovernanceRuntimePanel path={path} />;
   if (path === "/initiatives/board") return <InitiativesRuntimePanel />;
+  if (path === "/initiatives/teams") return <TeamsRuntimePanel />;
+  if (path === "/initiatives/collaboration-map") return <CollaborationMapRuntimePanel />;
   if (path === "/system/health") return <HealthRuntimePanel />;
+  if (path === "/system/logs") return <SystemLogsRuntimePanel />;
+  if (path === "/system/metrics") return <SystemMetricsRuntimePanel />;
   return null;
 };

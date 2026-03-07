@@ -158,6 +158,116 @@ export interface CreateKnowledgeItemPayload {
   source?: string;
 }
 
+// --- Config CRUD types ---
+
+export interface TaxonomyItem {
+  id: string;
+  type: string;
+  name: string;
+  description: string;
+  parent_id: string | null;
+  created_at: string;
+}
+
+export interface SkillRow {
+  id: string;
+  name: string;
+  type: string;
+  description: string;
+  input_schema: unknown;
+  output_schema: unknown;
+  policies: unknown;
+  created_at: string;
+}
+
+export interface SkillTypeRow {
+  id: string;
+  name: string;
+  description: string;
+  skill_count: number;
+  created_at: string;
+}
+
+export interface CapabilityRow {
+  id: string;
+  name: string;
+  description: string;
+  input_schema: unknown;
+  output_schema: unknown;
+  created_at: string;
+}
+
+export interface WorkflowTransitionRow {
+  id: string;
+  from_stage: string;
+  to_stage: string;
+  condition: string;
+  auto: boolean;
+  created_at: string;
+}
+
+export interface WorkflowStageArtifactRow {
+  id: string;
+  stage: string;
+  artifact_type: string;
+  required: boolean;
+  description: string;
+  created_at: string;
+}
+
+export interface ComplianceRuleRow {
+  id: string;
+  name: string;
+  description: string;
+  severity: string;
+  enabled: boolean;
+  created_at: string;
+}
+
+export interface KnowledgeDocumentRow {
+  id: string;
+  title: string;
+  status: string;
+  file_size: number;
+  source: string;
+  created_at: string;
+}
+
+export interface CollaborationMapRow {
+  initiative_id: string;
+  initiative_name: string;
+  status: string;
+  team_id: string | null;
+  team_name: string | null;
+  department: string | null;
+  stage: string | null;
+  joined_at: string | null;
+}
+
+export interface SystemLogRow {
+  id: string;
+  service_id: string;
+  resource_id: string;
+  operation: string;
+  result: string;
+  http_status_code: number | null;
+  error_message: string | null;
+  accessed_at: string;
+}
+
+export interface SystemMetrics {
+  totals: {
+    epics: number;
+    initiatives: number;
+    users: number;
+    accessLogs: number;
+    knowledgeItems: number;
+    skills: number;
+    taxonomyItems: number;
+  };
+  epicsByStage: { stage: string; count: number }[];
+}
+
 export const leanAiApi = {
   listResources: () => apiFetch<RegisteredResource[]>("/api/v1/resource-registry/resources"),
   createResource: (payload: RegisterResourcePayload) =>
@@ -216,4 +326,47 @@ export const leanAiApi = {
 
   healthLive: () => apiFetch<HealthStatus>("/health/live"),
   healthReady: () => apiFetch<HealthStatus>("/health/ready"),
+
+  // --- Config CRUD ---
+
+  listTaxonomy: (type: string) => apiFetch<TaxonomyItem[]>(`/api/v1/config/taxonomy/${type}`),
+  createTaxonomy: (type: string, payload: { name: string; description?: string; parent_id?: string }) =>
+    apiFetch<TaxonomyItem>(`/api/v1/config/taxonomy/${type}`, { method: "POST", body: JSON.stringify(payload) }),
+  deleteTaxonomy: (type: string, id: string) =>
+    apiFetch<{ message: string }>(`/api/v1/config/taxonomy/${type}/${id}`, { method: "DELETE" }),
+
+  listSkills: () => apiFetch<SkillRow[]>("/api/v1/config/skills"),
+  createSkill: (payload: { name: string; type?: string; description?: string; input_schema?: unknown; output_schema?: unknown; policies?: unknown }) =>
+    apiFetch<SkillRow>("/api/v1/config/skills", { method: "POST", body: JSON.stringify(payload) }),
+  deleteSkill: (id: string) => apiFetch<{ message: string }>(`/api/v1/config/skills/${id}`, { method: "DELETE" }),
+
+  listSkillTypes: () => apiFetch<SkillTypeRow[]>("/api/v1/config/skill-types"),
+  createSkillType: (payload: { name: string; description?: string }) =>
+    apiFetch<SkillTypeRow>("/api/v1/config/skill-types", { method: "POST", body: JSON.stringify(payload) }),
+
+  listCapabilities: () => apiFetch<CapabilityRow[]>("/api/v1/config/capabilities"),
+  createCapability: (payload: { name: string; description?: string; input_schema?: unknown; output_schema?: unknown }) =>
+    apiFetch<CapabilityRow>("/api/v1/config/capabilities", { method: "POST", body: JSON.stringify(payload) }),
+
+  listWorkflowTransitions: () => apiFetch<WorkflowTransitionRow[]>("/api/v1/config/workflow-transitions"),
+  createWorkflowTransition: (payload: { from_stage: string; to_stage: string; condition?: string; auto?: boolean }) =>
+    apiFetch<WorkflowTransitionRow>("/api/v1/config/workflow-transitions", { method: "POST", body: JSON.stringify(payload) }),
+
+  listWorkflowStageArtifacts: () => apiFetch<WorkflowStageArtifactRow[]>("/api/v1/config/workflow-stage-artifacts"),
+  createWorkflowStageArtifact: (payload: { stage: string; artifact_type: string; required?: boolean; description?: string }) =>
+    apiFetch<WorkflowStageArtifactRow>("/api/v1/config/workflow-stage-artifacts", { method: "POST", body: JSON.stringify(payload) }),
+
+  listComplianceRules: () => apiFetch<ComplianceRuleRow[]>("/api/v1/config/compliance-rules"),
+  createComplianceRule: (payload: { name: string; description?: string; severity?: string; enabled?: boolean }) =>
+    apiFetch<ComplianceRuleRow>("/api/v1/config/compliance-rules", { method: "POST", body: JSON.stringify(payload) }),
+  toggleComplianceRule: (id: string, enabled: boolean) =>
+    apiFetch<{ message: string }>(`/api/v1/config/compliance-rules/${id}/toggle`, { method: "PATCH", body: JSON.stringify({ enabled }) }),
+
+  listKnowledgeDocuments: () => apiFetch<KnowledgeDocumentRow[]>("/api/v1/config/knowledge-documents"),
+  createKnowledgeDocument: (payload: { title: string; source?: string; file_size?: number }) =>
+    apiFetch<KnowledgeDocumentRow>("/api/v1/config/knowledge-documents", { method: "POST", body: JSON.stringify(payload) }),
+
+  getCollaborationMap: () => apiFetch<CollaborationMapRow[]>("/api/v1/config/collaboration-map"),
+  getSystemLogs: () => apiFetch<SystemLogRow[]>("/api/v1/config/system-logs"),
+  getSystemMetrics: () => apiFetch<SystemMetrics>("/api/v1/config/system-metrics"),
 };

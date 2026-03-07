@@ -1,7 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { RuntimeCard } from "@/components/module/runtime/RuntimeHelpers";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { leanAiApi, type TaxonomyItem } from "@/lib/api/leanai";
+import { RuntimeCard, RuntimeError, RuntimeLoading } from "@/components/module/runtime/RuntimeHelpers";
 
 type TaxonomyPath =
   | "/taxonomy/domains"
@@ -17,45 +19,45 @@ interface TaxonomyConfig {
   title: string;
   singular: string;
   hint: string;
+  apiType: string;
 }
 
 const taxonomyMeta: Record<TaxonomyPath, TaxonomyConfig> = {
-  "/taxonomy/domains": { title: "Domains", singular: "Domain", hint: "Usado por capabilities e decisões de negócio" },
-  "/taxonomy/categories": { title: "Categories", singular: "Category", hint: "Estrutura de classificação para epics e conhecimento" },
-  "/taxonomy/tags": { title: "Tags", singular: "Tag", hint: "Metadados leves para filtros e busca" },
-  "/taxonomy/markets": { title: "Markets", singular: "Market", hint: "Segmentos de mercado para priorização" },
-  "/taxonomy/regulations": { title: "Regulations", singular: "Regulation", hint: "Normas regulatórias vinculadas a risco" },
-  "/taxonomy/risk-types": { title: "Risk Types", singular: "Risk Type", hint: "Tipos de risco usados em AI Assessment e governance" },
-  "/taxonomy/business-units": { title: "Business Units", singular: "Business Unit", hint: "Unidades de negócio donas de iniciativas" },
-  "/taxonomy/products": { title: "Products", singular: "Product", hint: "Produtos atuais para benchmark e impacto" },
+  "/taxonomy/domains": { title: "Domains", singular: "Domain", hint: "Usado por capabilities e decisões de negócio", apiType: "domain" },
+  "/taxonomy/categories": { title: "Categories", singular: "Category", hint: "Estrutura de classificação para epics e conhecimento", apiType: "category" },
+  "/taxonomy/tags": { title: "Tags", singular: "Tag", hint: "Metadados leves para filtros e busca", apiType: "tag" },
+  "/taxonomy/markets": { title: "Markets", singular: "Market", hint: "Segmentos de mercado para priorização", apiType: "market" },
+  "/taxonomy/regulations": { title: "Regulations", singular: "Regulation", hint: "Normas regulatórias vinculadas a risco", apiType: "regulation" },
+  "/taxonomy/risk-types": { title: "Risk Types", singular: "Risk Type", hint: "Tipos de risco usados em AI Assessment e governance", apiType: "risk_type" },
+  "/taxonomy/business-units": { title: "Business Units", singular: "Business Unit", hint: "Unidades de negócio donas de iniciativas", apiType: "business_unit" },
+  "/taxonomy/products": { title: "Products", singular: "Product", hint: "Produtos atuais para benchmark e impacto", apiType: "product" },
 };
-
-const taxonomySeed: Record<TaxonomyPath, string[]> = {
-  "/taxonomy/domains": ["PORTFOLIO", "GOVERNANCE", "MARKET", "FINANCE", "AI"],
-  "/taxonomy/categories": ["Growth", "Compliance", "Customer Experience", "Cost Optimization"],
-  "/taxonomy/tags": ["B2B", "Upsell", "Risk-High", "Priority-Q2"],
-  "/taxonomy/markets": ["Brasil", "LATAM", "SMB", "Enterprise"],
-  "/taxonomy/regulations": ["LGPD", "Bacen 4.893", "ISO 27001", "SOX"],
-  "/taxonomy/risk-types": ["Regulatory", "Financial", "Operational", "Reputational"],
-  "/taxonomy/business-units": ["Marketing", "Produto", "Financeiro", "Operações"],
-  "/taxonomy/products": ["LeanAI Core", "Admin Console", "Decision Intelligence", "Knowledge Service"],
-};
-
-const slugify = (value: string) =>
-  value
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
 
 export const TaxonomyRuntimePanel = ({ path }: { path: string }) => {
   const selectedPath = path as TaxonomyPath;
   const meta = taxonomyMeta[selectedPath];
+  const queryClient = useQueryClient();
+  const [newName, setNewName] = useState("");
+  const [newDescription, setNewDescription] = useState("");
 
-  const [itemsByPath, setItemsByPath] = useState<Record<TaxonomyPath, string[]>>(taxonomySeed);
-  const [newValue, setNewValue] = useState("");
+  const queryKey = ["taxonomy", meta?.apiType];
 
-  const items = useMemo(() => itemsByPath[selectedPath] ?? [], [itemsByPath, selectedPath]);
+  const itemsQuery = useQuery({
+    queryKey,
+    queryFn: () => leanAiApi.listTaxonomy(meta.apiType),
+    enabled: !!meta,
+  });
+
+  const createMutation = useMutation({
+    mutationFn: (payload: { name: string; description?: string }) =>
+      leanAiApi.createTaxonomy(meta.apiType, payload),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey }),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => leanAiApi.deleteTaxonomy(meta.apiType, id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey }),
+  });
 
   if (!meta) return null;
 
@@ -63,53 +65,63 @@ export const TaxonomyRuntimePanel = ({ path }: { path: string }) => {
     <div className="space-y-6">
       <RuntimeCard title={`${meta.title} Catalog`}>
         <p className="text-sm text-textMuted mb-4">{meta.hint}</p>
-        <div className="overflow-x-auto rounded-lg border border-border">
-          <table className="preview-table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Slug</th>
-                <th>Usage</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr key={item}>
-                  <td>{item}</td>
-                  <td className="font-mono text-xs">{slugify(item)}</td>
-                  <td>
-                    {selectedPath === "/taxonomy/domains" && "Capabilities / Agent Router"}
-                    {selectedPath === "/taxonomy/categories" && "Epics / Knowledge"}
-                    {selectedPath === "/taxonomy/tags" && "Search / Filters"}
-                    {selectedPath === "/taxonomy/markets" && "Business Case / Prioritization"}
-                    {selectedPath === "/taxonomy/regulations" && "Governance / Compliance"}
-                    {selectedPath === "/taxonomy/risk-types" && "AI Assessment"}
-                    {selectedPath === "/taxonomy/business-units" && "Ownership / Accountability"}
-                    {selectedPath === "/taxonomy/products" && "Portfolio Map"}
-                  </td>
+        {itemsQuery.isLoading && <RuntimeLoading message={`Carregando ${meta.title.toLowerCase()}...`} />}
+        {itemsQuery.isError && <RuntimeError message={(itemsQuery.error as Error).message} />}
+        {itemsQuery.data && (
+          <div className="overflow-x-auto rounded-lg border border-border">
+            <table className="preview-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Description</th>
+                  <th>Created</th>
+                  <th></th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {itemsQuery.data.length === 0 ? (
+                  <tr><td colSpan={4}>Nenhum item cadastrado.</td></tr>
+                ) : (
+                  itemsQuery.data.map((item: TaxonomyItem) => (
+                    <tr key={item.id}>
+                      <td>{item.name}</td>
+                      <td>{item.description || "-"}</td>
+                      <td>{new Date(item.created_at).toLocaleDateString()}</td>
+                      <td>
+                        <button
+                          className="text-xs text-red-500 hover:underline"
+                          onClick={() => deleteMutation.mutate(item.id)}
+                          disabled={deleteMutation.isPending}
+                        >
+                          Delete
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
       </RuntimeCard>
 
       <RuntimeCard title={`Create ${meta.singular}`}>
-        <div className="grid gap-3 lg:grid-cols-[1fr_auto]">
-          <input className="form-input" placeholder={`New ${meta.singular}`} value={newValue} onChange={(e) => setNewValue(e.target.value)} />
+        {createMutation.isError && <RuntimeError message={(createMutation.error as Error).message} />}
+        <div className="grid gap-3 lg:grid-cols-[1fr_1fr_auto]">
+          <input className="form-input" placeholder={`New ${meta.singular}`} value={newName} onChange={(e) => setNewName(e.target.value)} />
+          <input className="form-input" placeholder="Description (optional)" value={newDescription} onChange={(e) => setNewDescription(e.target.value)} />
           <button
             className="btn btn-primary"
+            disabled={createMutation.isPending}
             onClick={() => {
-              const value = newValue.trim();
-              if (!value) return;
-              setItemsByPath((prev) => ({
-                ...prev,
-                [selectedPath]: [value, ...(prev[selectedPath] ?? [])],
-              }));
-              setNewValue("");
+              const name = newName.trim();
+              if (!name) return;
+              createMutation.mutate({ name, description: newDescription.trim() || undefined });
+              setNewName("");
+              setNewDescription("");
             }}
           >
-            Add
+            {createMutation.isPending ? "Saving..." : "Add"}
           </button>
         </div>
       </RuntimeCard>
