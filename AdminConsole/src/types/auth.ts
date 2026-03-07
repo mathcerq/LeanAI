@@ -9,5 +9,11 @@ export type Role =
 export interface AuthUser {
   id: string;
   name: string;
-  role: Role;
+  email: string;
+  roles: string[];
+}
+
+export interface LoginResponse {
+  token: string;
+  user: AuthUser;
 }

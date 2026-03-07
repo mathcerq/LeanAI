@@ -22,21 +22,6 @@ export const ModulePage = ({ path }: { path: string }) => {
       </header>
 
       <section className="section-card p-6">
-        <h2 className="text-lg font-semibold">Componentes de tela</h2>
-        {spec.components.length === 0 ? (
-          <p className="text-sm text-textMuted mt-3">Sem componentes definidos para esta rota.</p>
-        ) : (
-          <ul className="mt-3 grid md:grid-cols-2 gap-3">
-            {spec.components.map((component) => (
-              <li key={component} className="preview-card !w-full !p-4 !rounded-lg">
-                {component}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="section-card p-6">
         <h2 className="text-lg font-semibold">Filtro rápido</h2>
         <div className="mt-4 grid md:grid-cols-[1fr_auto] gap-3">
           <input className="form-input" placeholder={`Search in ${spec.title}`} />

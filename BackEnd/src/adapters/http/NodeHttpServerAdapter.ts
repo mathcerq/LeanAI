@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { LeanPortfolioHttpHandlers } from "./LeanPortfolioHttpHandlers";
 import { ApiKeyAuthorizer, AuthRole, createApiKeyAuthorizer } from "./ApiKeyAuth";
+import { AuthHttpHandlers } from "./AuthHandlers";
+import { IdentityHttpHandlers } from "./IdentityHandlers";
+import { verifyJwt, JwtPayload } from "./JwtAuth";
 import { isAppError } from "../../application/errors";
 import {
   validateConfigureGatePolicyRequest,
@@ -18,6 +21,14 @@ import {
   validateRegisterTeamRequest,
   validateStructureEpicRequest,
   validateUuidParam,
+  validateRegisterRequest,
+  validateLoginRequest,
+  validateChangePasswordRequest,
+  validateUpdateProfileRequest,
+  validateCreateUserRequest,
+  validateUpdateUserRequest,
+  validateCreateRoleRequest,
+  validateAssignRoleRequest,
 } from "./RequestValidators";
 
 type HeadersMap = Record<string, string | string[] | undefined>;
@@ -64,6 +75,9 @@ interface StartServerOptions {
   };
   readinessCheck?: (() => Promise<void>) | undefined;
   logger?: ServerLogger;
+  jwtSecret?: string;
+  authHandlers?: AuthHttpHandlers;
+  identityHandlers?: IdentityHttpHandlers;
 }
 
 const guard = (
@@ -88,10 +102,19 @@ export const startNodeHttpServer = (
 ) => {
   const port = options.port ?? 3000;
   const logger = options.logger ?? defaultLogger;
+  const jwtSecret = options.jwtSecret ?? "leanai-dev-secret";
+  const authHandlers = options.authHandlers;
+  const identityHandlers = options.identityHandlers;
   const authorizer = createApiKeyAuthorizer({
     enabled: options.auth?.enabled ?? false,
     keys: options.auth?.keys ?? {},
   });
+
+  const extractJwt = (headers: HeadersMap): JwtPayload | null => {
+    const authHeader = (headers["authorization"] as string | undefined) ?? "";
+    if (!authHeader.startsWith("Bearer ")) return null;
+    return verifyJwt(authHeader.slice(7), jwtSecret);
+  };
 
   const server = createServer(async (req, res) => {
     const startedAt = Date.now();
@@ -101,6 +124,17 @@ export const startNodeHttpServer = (
     const headers = req.headers as HeadersMap;
     const requestId = (headers["x-request-id"] as string | undefined) ?? randomUUID();
     const authContext = authorizer.authenticate(headers);
+
+    // CORS headers
+    res.setHeader("access-control-allow-origin", "*");
+    res.setHeader("access-control-allow-methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS");
+    res.setHeader("access-control-allow-headers", "content-type, authorization, x-api-key, x-request-id");
+
+    if (method === "OPTIONS") {
+      res.statusCode = 204;
+      res.end();
+      return;
+    }
 
     const respond = (status: number, body: unknown): void => {
       sendJson(res, status, body, requestId);
@@ -397,6 +431,132 @@ export const startNodeHttpServer = (
           resource_id: resourceId,
         });
         return respond(response.status, response.body);
+      }
+
+      // ── Auth routes (public) ──
+      if (authHandlers) {
+        if (method === "POST" && path === "/api/v1/auth/register") {
+          const body = await parseJsonBody(req);
+          const validated = validateRegisterRequest(body);
+          if (!validated.ok) return respondValidation(validated.message);
+          const response = await authHandlers.register(validated.value as any);
+          return respond(response.status, response.body);
+        }
+
+        if (method === "POST" && path === "/api/v1/auth/login") {
+          const body = await parseJsonBody(req);
+          const validated = validateLoginRequest(body);
+          if (!validated.ok) return respondValidation(validated.message);
+          const response = await authHandlers.login(validated.value as any);
+          return respond(response.status, response.body);
+        }
+
+        if (method === "GET" && path === "/api/v1/auth/me") {
+          const jwt = extractJwt(headers);
+          if (!jwt) return respond(401, { message: "authentication required" });
+          const response = await authHandlers.getMe(jwt);
+          return respond(response.status, response.body);
+        }
+
+        if (method === "POST" && path === "/api/v1/auth/change-password") {
+          const jwt = extractJwt(headers);
+          if (!jwt) return respond(401, { message: "authentication required" });
+          const body = await parseJsonBody(req);
+          const validated = validateChangePasswordRequest(body);
+          if (!validated.ok) return respondValidation(validated.message);
+          const response = await authHandlers.changePassword(jwt.sub, validated.value as any);
+          return respond(response.status, response.body);
+        }
+
+        if (method === "PATCH" && path === "/api/v1/auth/profile") {
+          const jwt = extractJwt(headers);
+          if (!jwt) return respond(401, { message: "authentication required" });
+          const body = await parseJsonBody(req);
+          const validated = validateUpdateProfileRequest(body);
+          if (!validated.ok) return respondValidation(validated.message);
+          const response = await authHandlers.updateProfile(jwt.sub, validated.value as any);
+          return respond(response.status, response.body);
+        }
+      }
+
+      // ── Identity CRUD routes (admin only via JWT) ──
+      if (identityHandlers) {
+        if (method === "GET" && path === "/api/v1/identity/users") {
+          const response = await identityHandlers.listUsers();
+          return respond(response.status, response.body);
+        }
+
+        if (method === "POST" && path === "/api/v1/identity/users") {
+          const body = await parseJsonBody(req);
+          const validated = validateCreateUserRequest(body);
+          if (!validated.ok) return respondValidation(validated.message);
+          const response = await identityHandlers.createUser(validated.value as any);
+          return respond(response.status, response.body);
+        }
+
+        const userUpdateMatch = path.match(/^\/api\/v1\/identity\/users\/([^/]+)$/);
+        if (method === "PATCH" && userUpdateMatch) {
+          const id = validateUuidParam(userUpdateMatch[1]);
+          if (!id.ok) return respondValidation(id.message);
+          const body = await parseJsonBody(req);
+          const validated = validateUpdateUserRequest(body);
+          if (!validated.ok) return respondValidation(validated.message);
+          const response = await identityHandlers.updateUser(id.value, validated.value as any);
+          return respond(response.status, response.body);
+        }
+
+        if (method === "DELETE" && userUpdateMatch) {
+          const id = validateUuidParam(userUpdateMatch[1]);
+          if (!id.ok) return respondValidation(id.message);
+          const response = await identityHandlers.deleteUser(id.value);
+          return respond(response.status, response.body);
+        }
+
+        if (method === "GET" && path === "/api/v1/identity/roles") {
+          const response = await identityHandlers.listRoles();
+          return respond(response.status, response.body);
+        }
+
+        if (method === "POST" && path === "/api/v1/identity/roles") {
+          const body = await parseJsonBody(req);
+          const validated = validateCreateRoleRequest(body);
+          if (!validated.ok) return respondValidation(validated.message);
+          const response = await identityHandlers.createRole(validated.value as any);
+          return respond(response.status, response.body);
+        }
+
+        const roleDeleteMatch = path.match(/^\/api\/v1\/identity\/roles\/([^/]+)$/);
+        if (method === "DELETE" && roleDeleteMatch) {
+          const id = validateUuidParam(roleDeleteMatch[1]);
+          if (!id.ok) return respondValidation(id.message);
+          const response = await identityHandlers.deleteRole(id.value);
+          return respond(response.status, response.body);
+        }
+
+        const userRolesMatch = path.match(/^\/api\/v1\/identity\/users\/([^/]+)\/roles$/);
+        if (userRolesMatch) {
+          const id = validateUuidParam(userRolesMatch[1]);
+          if (!id.ok) return respondValidation(id.message);
+
+          if (method === "GET") {
+            const response = await identityHandlers.getUserRoles(id.value);
+            return respond(response.status, response.body);
+          }
+          if (method === "POST") {
+            const body = await parseJsonBody(req);
+            const validated = validateAssignRoleRequest(body);
+            if (!validated.ok) return respondValidation(validated.message);
+            const response = await identityHandlers.assignRole(id.value, validated.value as any);
+            return respond(response.status, response.body);
+          }
+          if (method === "DELETE") {
+            const body = await parseJsonBody(req);
+            const validated = validateAssignRoleRequest(body);
+            if (!validated.ok) return respondValidation(validated.message);
+            const response = await identityHandlers.removeUserRole(id.value, validated.value as any);
+            return respond(response.status, response.body);
+          }
+        }
       }
 
       return respond(404, { message: "not found" });

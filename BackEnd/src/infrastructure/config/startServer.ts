@@ -8,7 +8,8 @@ if (storage === "postgres" && !process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL is required when APP_STORAGE=postgres");
 }
 
-const app = storage === "postgres" ? buildAppPostgres(process.env.DATABASE_URL as string) : buildApp();
+const jwtSecret = process.env.JWT_SECRET ?? "leanai-dev-secret";
+const app = storage === "postgres" ? buildAppPostgres(process.env.DATABASE_URL as string, jwtSecret) : buildApp();
 const port = Number(process.env.PORT ?? 3000);
 const auth = loadAuthConfigFromEnv(process.env);
 const readinessCheck =
@@ -26,6 +27,9 @@ const server = startNodeHttpServer(app.http, {
   port,
   auth,
   readinessCheck,
+  jwtSecret,
+  authHandlers: "authHttp" in app ? (app as any).authHttp : undefined,
+  identityHandlers: "identityHttp" in app ? (app as any).identityHttp : undefined,
 });
 
 const shutdown = async () => {

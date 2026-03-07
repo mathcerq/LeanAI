@@ -232,3 +232,66 @@ export const validateUuidParam = (value: string): ValidationResult<string> => {
   if (!UUID_REGEX.test(value)) return { ok: false, message: "path id must be a valid uuid" };
   return { ok: true, value };
 };
+
+// --- Auth & Identity validators ---
+
+export const validateRegisterRequest = (body: unknown) =>
+  validate(body, (obj) => ({
+    name: str(obj, "name", true) as string,
+    email: str(obj, "email", true) as string,
+    password: str(obj, "password", true) as string,
+    role: str(obj, "role"),
+  }));
+
+export const validateLoginRequest = (body: unknown) =>
+  validate(body, (obj) => ({
+    email: str(obj, "email", true) as string,
+    password: str(obj, "password", true) as string,
+  }));
+
+export const validateChangePasswordRequest = (body: unknown) =>
+  validate(body, (obj) => ({
+    current_password: str(obj, "current_password", true) as string,
+    new_password: str(obj, "new_password", true) as string,
+  }));
+
+export const validateUpdateProfileRequest = (body: unknown) =>
+  validate(body, (obj) => ({
+    name: str(obj, "name"),
+    email: str(obj, "email"),
+  }));
+
+const USER_STATUSES = ["ACTIVE", "INVITED", "BLOCKED"] as const;
+
+export const validateCreateUserRequest = (body: unknown) =>
+  validate(body, (obj) => ({
+    name: str(obj, "name", true) as string,
+    email: str(obj, "email", true) as string,
+    password: str(obj, "password", true) as string,
+    role: str(obj, "role"),
+    status: enumStr(obj, "status", USER_STATUSES),
+  }));
+
+export const validateUpdateUserRequest = (body: unknown) =>
+  validate(body, (obj) => ({
+    name: str(obj, "name"),
+    email: str(obj, "email"),
+    status: enumStr(obj, "status", USER_STATUSES),
+  }));
+
+export const validateCreateRoleRequest = (body: unknown) =>
+  validate(body, (obj) => {
+    const name = str(obj, "name", true) as string;
+    const permsRaw = obj["permissions"];
+    if (!isArray(permsRaw)) throw new Error("'permissions' must be an array");
+    const permissions = permsRaw.map((item) => {
+      if (typeof item !== "string") throw new Error("each permission must be a string");
+      return item;
+    });
+    return { name, permissions };
+  });
+
+export const validateAssignRoleRequest = (body: unknown) =>
+  validate(body, (obj) => ({
+    role_name: str(obj, "role_name", true) as string,
+  }));

@@ -10,6 +10,30 @@ import {
   ResourceAccessLog,
   ServiceResourceMapping,
 } from "../../domain/resource/types";
+import { User, Role, UserWithRoles } from "../../domain/user/types";
+
+export interface UserRepositoryPort {
+  saveUser(user: User): Promise<void>;
+  getUserById(id: UUID): Promise<User | null>;
+  getUserByEmail(email: string): Promise<User | null>;
+  listUsers(): Promise<UserWithRoles[]>;
+  updateUser(id: UUID, fields: Partial<Pick<User, "name" | "email" | "status" | "passwordHash" | "updatedAt">>): Promise<void>;
+  deleteUser(id: UUID): Promise<void>;
+}
+
+export interface RoleRepositoryPort {
+  saveRole(role: Role): Promise<void>;
+  getRoleById(id: UUID): Promise<Role | null>;
+  getRoleByName(name: string): Promise<Role | null>;
+  listRoles(): Promise<Role[]>;
+  deleteRole(id: UUID): Promise<void>;
+}
+
+export interface UserRoleRepositoryPort {
+  assignRole(userId: UUID, roleId: UUID): Promise<void>;
+  removeRole(userId: UUID, roleId: UUID): Promise<void>;
+  getRolesByUser(userId: UUID): Promise<Role[]>;
+}
 
 export interface EpicRepositoryPort {
   saveEpic(epic: Epic): Promise<void>;

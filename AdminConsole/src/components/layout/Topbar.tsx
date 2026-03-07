@@ -1,21 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Role } from "@/types/auth";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useAuthStore } from "@/store/auth-store";
-
-const roles: Role[] = [
-  "SUPER_ADMIN",
-  "ADMIN",
-  "GOVERNANCE_MANAGER",
-  "AI_MANAGER",
-  "KNOWLEDGE_MANAGER",
-  "VIEWER",
-];
 
 export const Topbar = ({ onMenuClick }: { onMenuClick: () => void }) => {
   const role = useAuthStore((s) => s.role);
-  const setRole = useAuthStore((s) => s.setRole);
+  const userName = useAuthStore((s) => s.userName);
+  const logout = useAuthStore((s) => s.logout);
+  const router = useRouter();
   const [isDark, setIsDark] = useState(true);
 
   useEffect(() => {
@@ -32,6 +26,11 @@ export const Topbar = ({ onMenuClick }: { onMenuClick: () => void }) => {
     localStorage.setItem("lx_ds_theme", next ? "dark" : "light");
   };
 
+  const handleLogout = () => {
+    logout();
+    router.push("/login");
+  };
+
   return (
     <header className="doc-topbar">
       <div className="flex items-center gap-3">
@@ -42,19 +41,22 @@ export const Topbar = ({ onMenuClick }: { onMenuClick: () => void }) => {
       </div>
 
       <div className="flex items-center gap-3">
-        <select
-          value={role}
-          onChange={(event) => setRole(event.target.value as Role)}
-          className="bg-surface border border-border rounded-md text-sm px-3 py-2"
+        <Link
+          href="/profile"
+          className="text-sm text-textMuted hover:text-text transition-colors"
+          title="My Profile"
         >
-          {roles.map((item) => (
-            <option key={item} value={item}>
-              {item}
-            </option>
-          ))}
-        </select>
+          {userName}
+        </Link>
         <button className="topbar-btn" onClick={toggleTheme} title="Toggle theme">
           {isDark ? "Dark" : "Light"}
+        </button>
+        <button
+          className="topbar-btn text-red-400 hover:text-red-300"
+          onClick={handleLogout}
+          title="Sign out"
+        >
+          Logout
         </button>
       </div>
     </header>

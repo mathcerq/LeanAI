@@ -1,4 +1,11 @@
 import {
+  PostgresUserRepository,
+  PostgresRoleRepository,
+  PostgresUserRoleRepository,
+} from "../../adapters/database/postgres/PostgresUserRepositories";
+import { AuthHttpHandlers } from "../../adapters/http/AuthHandlers";
+import { IdentityHttpHandlers } from "../../adapters/http/IdentityHandlers";
+import {
   PostgresAiAssessmentRepository,
   PostgresAiFeedbackRepository,
   PostgresAiFindingRepository,
@@ -44,10 +51,11 @@ import { PostgresClient } from "../database/PostgresClient";
 import { IncrementalIdGenerator, SystemClockAdapter } from "./SystemAdapters";
 import { createSystemIntegrations } from "./IntegrationFactory";
 
-export const buildAppPostgres = (databaseUrl: string) => {
+export const buildAppPostgres = (databaseUrl: string, jwtSecret?: string) => {
   const db = new PostgresClient(databaseUrl);
   const ids = new IncrementalIdGenerator();
   const clock = new SystemClockAdapter();
+  const secret = jwtSecret ?? "leanai-dev-secret";
 
   const epics = new PostgresEpicRepository(db);
   const artifacts = new PostgresArtifactRepository(db);
@@ -65,6 +73,9 @@ export const buildAppPostgres = (databaseUrl: string) => {
   const services = new PostgresServiceRegistryRepository(db);
   const mappings = new PostgresServiceResourceMappingRepository(db);
   const accessLogs = new PostgresResourceAccessLogRepository(db);
+  const usersRepo = new PostgresUserRepository(db);
+  const rolesRepo = new PostgresRoleRepository(db);
+  const userRolesRepo = new PostgresUserRoleRepository(db);
 
   const integrations = createSystemIntegrations();
   const ai = integrations.ai;
@@ -171,10 +182,28 @@ export const buildAppPostgres = (databaseUrl: string) => {
     approvals,
   });
 
+  const authHttp = new AuthHttpHandlers({
+    users: usersRepo,
+    roles: rolesRepo,
+    userRoles: userRolesRepo,
+    ids,
+    clock,
+    jwtSecret: secret,
+  });
+
+  const identityHttp = new IdentityHttpHandlers({
+    users: usersRepo,
+    roles: rolesRepo,
+    userRoles: userRolesRepo,
+    ids,
+    clock,
+  });
+
   return {
     db,
     ids,
     clock,
+    jwtSecret: secret,
     repositories: {
       epics,
       artifacts,
@@ -230,5 +259,7 @@ export const buildAppPostgres = (databaseUrl: string) => {
       resourceRegistryQueries,
     },
     http,
+    authHttp,
+    identityHttp,
   };
 };

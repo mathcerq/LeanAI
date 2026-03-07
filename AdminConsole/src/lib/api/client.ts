@@ -7,6 +7,18 @@ export class ApiError extends Error {
   }
 }
 
+function getToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem("leanai-admin-auth");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed?.state?.token ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers ?? {});
   if (!headers.has("content-type")) {
@@ -14,6 +26,11 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   }
   if (API_KEY && !headers.has("x-api-key")) {
     headers.set("x-api-key", API_KEY);
+  }
+
+  const token = getToken();
+  if (token && !headers.has("authorization")) {
+    headers.set("authorization", `Bearer ${token}`);
   }
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
