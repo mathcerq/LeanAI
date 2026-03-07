@@ -37,32 +37,6 @@ export const ModulePage = ({ path }: { path: string }) => {
       </section>
 
       <section className="section-card p-6">
-        <h2 className="text-lg font-semibold">APIs previstas</h2>
-        <div className="mt-4 overflow-x-auto rounded-lg border border-border">
-          <table className="preview-table">
-            <thead>
-              <tr>
-                <th>Method / Path</th>
-              </tr>
-            </thead>
-            <tbody>
-              {spec.endpoints.length === 0 ? (
-                <tr>
-                  <td>Sem endpoints mapeados para esta rota.</td>
-                </tr>
-              ) : (
-                spec.endpoints.map((endpoint) => (
-                  <tr key={endpoint}>
-                    <td className="font-mono text-xs">{endpoint}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className="section-card p-6">
         <h2 className="text-lg font-semibold">Filtro rápido</h2>
         <div className="mt-4 grid md:grid-cols-[1fr_auto] gap-3">
           <input className="form-input" placeholder={`Search in ${spec.title}`} />
