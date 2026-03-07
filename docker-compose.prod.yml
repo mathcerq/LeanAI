@@ -35,7 +35,7 @@ services:
         for file in /migrations/*.sql; do
           [ -f "$$file" ] || continue
           echo "Applying migration: $$file"
-          psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -f "$$file"
+          psql -h postgres -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -f "$$file"
         done
         echo "Migrations applied."
     restart: "no"
@@ -72,7 +72,7 @@ services:
       VECTOR_UPSERT_URL: ${VECTOR_UPSERT_URL:-}
       VECTOR_API_KEY: ${VECTOR_API_KEY:-}
     ports:
-      - "3000:3000"
+      - "4010:3000"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/health/live >/dev/null || exit 1"]
       interval: 10s
@@ -87,7 +87,7 @@ services:
       NODE_ENV: production
       PORT: 3000
     ports:
-      - "3001:3000"
+      - "4011:3000"
 
   product-portal:
     image: ghcr.io/maxcardoso-git/leanai-product-user-portal:latest
@@ -97,7 +97,7 @@ services:
       NODE_ENV: production
       PORT: 3000
     ports:
-      - "3002:3000"
+      - "4012:3000"
 
 volumes:
   postgres_data:
