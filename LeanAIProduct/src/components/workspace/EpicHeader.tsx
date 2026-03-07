@@ -1,3 +1,4 @@
+import { HowItWorksButton } from "@/components/shared/HowItWorksModal";
 import { ScoreBadge } from "@/components/shared/ScoreBadge";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import type { Epic } from "@/types/epic";
@@ -16,6 +17,7 @@ export const EpicHeader = ({ epic }: { epic: Epic }) => {
           <ScoreBadge score={epic.maturityScore} />
           <span className="status-chip">Owner: {epic.owner ?? "Unassigned"}</span>
           <span className="status-chip">Department: {epic.department ?? "Product"}</span>
+          <HowItWorksButton pageKey="epic-workspace" />
         </div>
       </div>
     </section>

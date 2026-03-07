@@ -14,7 +14,7 @@ export default function InitiativeBoardPage() {
   return (
     <RoleGuard path="/initiative-board">
       <div className="portal-grid">
-        <PageHeader title="Initiative Board" description="Approved initiatives available for cross-team collaboration." />
+        <PageHeader title="Initiative Board" description="Approved initiatives available for cross-team collaboration." howItWorksKey="initiative-board" />
         {initiativesQuery.isLoading && <LoadingState message="Loading initiative board..." />}
         {initiativesQuery.isError && <ErrorState message={(initiativesQuery.error as Error).message} />}
 

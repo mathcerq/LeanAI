@@ -43,6 +43,7 @@ export default function MyInitiativesPage() {
         <PageHeader
           title="My Initiatives"
           description="Create and manage initiatives with table and kanban views."
+          howItWorksKey="my-initiatives"
           actions={
             <>
               <button className="btn btn-ghost" onClick={() => filters.setField("listView", filters.listView === "table" ? "kanban" : "table")}>

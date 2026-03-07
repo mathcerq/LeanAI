@@ -13,7 +13,7 @@ export default function ApprovalCenterPage() {
   return (
     <RoleGuard path="/approval-center">
       <div className="portal-grid">
-        <PageHeader title="Approval Center" description="Single place to review pending approvals and take action." />
+        <PageHeader title="Approval Center" description="Single place to review pending approvals and take action." howItWorksKey="approval-center" />
         {epicsQuery.isLoading && <LoadingState message="Loading approval queue..." />}
         {epicsQuery.isError && <ErrorState message={(epicsQuery.error as Error).message} />}
         {epicsQuery.data && (

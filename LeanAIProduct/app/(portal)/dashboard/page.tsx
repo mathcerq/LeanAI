@@ -32,6 +32,7 @@ export default function DashboardPage() {
         <PageHeader
           title="Dashboard"
           description="Portfolio overview for product initiatives with AI-powered governance insights."
+          howItWorksKey="dashboard"
           actions={<button className="btn btn-primary">Open AI Advisor</button>}
         />
 

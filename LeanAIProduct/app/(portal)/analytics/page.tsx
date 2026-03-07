@@ -14,7 +14,7 @@ export default function AnalyticsPage() {
   return (
     <RoleGuard path="/analytics">
       <div className="portal-grid">
-        <PageHeader title="Analytics" description="Product governance and portfolio performance metrics." />
+        <PageHeader title="Analytics" description="Product governance and portfolio performance metrics." howItWorksKey="analytics" />
 
         {(outcomesQuery.isLoading || initiativeBoardQuery.isLoading) && <LoadingState message="Loading analytics..." />}
         {(outcomesQuery.isError || initiativeBoardQuery.isError) && (
