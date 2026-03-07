@@ -48,3 +48,8 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  deploy:
+    needs: publish-ghcr
+    uses: ./.github/workflows/deploy.yml
+    secrets: inherit

@@ -1,0 +1,59 @@
+name: Backend CI
+
+on:
+  push:
+    branches: ["main", "master"]
+    paths:
+      - "BackEnd/**"
+      - ".github/workflows/backend-ci.yml"
+  pull_request:
+    paths:
+      - "BackEnd/**"
+      - ".github/workflows/backend-ci.yml"
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: BackEnd
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: BackEnd/package.json
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run tests
+        run: npm test
+
+  docker-build:
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./BackEnd
+          file: ./BackEnd/Dockerfile
+          push: false
+          tags: leanai:ci

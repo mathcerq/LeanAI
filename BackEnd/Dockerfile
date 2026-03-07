@@ -1,16 +1,19 @@
-FROM node:22-alpine
-
+FROM node:22-alpine AS builder
 WORKDIR /app
-
-COPY package.json ./
+COPY package*.json tsconfig.json ./
 RUN npm install
+COPY src ./src
+RUN npx tsc
 
-COPY . .
-
+FROM node:22-alpine AS runner
+WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV APP_STORAGE=postgres
 
-EXPOSE 3000
+COPY package*.json ./
+RUN npm install --omit=dev
+COPY --from=builder /app/dist ./dist
 
-CMD ["npm", "run", "dev"]
+EXPOSE 3000
+CMD ["node", "dist/infrastructure/config/startServer.js"]

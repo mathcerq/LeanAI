@@ -1,0 +1,42 @@
+name: Deploy to Server
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup SSH key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H ${{ secrets.SSH_HOST }} >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Copy docker-compose to server
+        run: |
+          scp -i ~/.ssh/deploy_key \
+            docker-compose.prod.yml \
+            ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/opt/leanai/docker-compose.yml
+
+      - name: Copy migrations to server
+        run: |
+          scp -i ~/.ssh/deploy_key -r \
+            BackEnd/db/migrations \
+            ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/opt/leanai/
+
+      - name: Deploy
+        run: |
+          ssh -i ~/.ssh/deploy_key ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} << 'EOF'
+            cd /opt/leanai
+            docker compose pull
+            docker compose up -d --remove-orphans
+            docker image prune -f
+            echo "--- Container Status ---"
+            docker compose ps
+          EOF
