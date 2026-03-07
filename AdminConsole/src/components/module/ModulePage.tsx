@@ -1,5 +1,6 @@
 import { getRouteSpec } from "@/config/modules";
 import { RouteRuntimePanels } from "@/components/module/runtime/RouteRuntimePanels";
+import { HowItWorksButton } from "@/components/module/HowItWorksModal";
 
 export const ModulePage = ({ path }: { path: string }) => {
   const spec = getRouteSpec(path);
@@ -15,6 +16,7 @@ export const ModulePage = ({ path }: { path: string }) => {
         <div className="flex items-center gap-3 flex-wrap">
           <button className="btn btn-primary">Create</button>
           <button className="btn btn-ghost">Export</button>
+          <HowItWorksButton path={path} />
           <span className="badge badge-gold">MVP</span>
         </div>
       </header>
