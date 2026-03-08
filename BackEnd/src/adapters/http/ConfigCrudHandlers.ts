@@ -9,7 +9,7 @@ export class ConfigCrudHandlers {
   private indexing: IndexingService;
   private agent: AgentService;
   public worker?: WorkerEngine;
-  constructor(private readonly db: PostgresClient) {
+  constructor(public readonly db: PostgresClient) {
     this.indexing = new IndexingService(db);
     this.agent = new AgentService(db);
   }

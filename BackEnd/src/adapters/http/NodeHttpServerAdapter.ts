@@ -259,6 +259,62 @@ export const startNodeHttpServer = (
         return respond(response.status, response.body);
       }
 
+      // Epic image attachments upload
+      const epicAttachMatch = path.match(/^\/api\/v1\/epics\/([^/]+)\/attachments$/);
+      if (method === "POST" && epicAttachMatch) {
+        const id = validateUuidParam(epicAttachMatch[1]);
+        if (!id.ok) return respondValidation(id.message);
+        const chunks: Buffer[] = [];
+        await new Promise<void>((resolve, reject) => {
+          req.on("data", (chunk: Buffer) => chunks.push(chunk));
+          req.on("end", () => resolve());
+          req.on("error", (err: unknown) => reject(err));
+        });
+        const raw = Buffer.concat(chunks);
+        const contentType = (headers["content-type"] as string) ?? "";
+        if (!contentType.includes("multipart/form-data")) return respond(422, { message: "expected multipart/form-data" });
+        const boundary = contentType.split("boundary=")[1];
+        if (!boundary) return respond(422, { message: "missing boundary" });
+        const parts = raw.toString("binary").split(`--${boundary}`);
+        const savedFiles: { url: string; filename: string }[] = [];
+        const fsP = await import("node:fs/promises");
+        const pathMod = await import("node:path");
+        const crypto = await import("node:crypto");
+        const dir = pathMod.join(process.cwd(), "public", "uploads", "epics", id.value);
+        await fsP.mkdir(dir, { recursive: true });
+        for (const part of parts) {
+          const headerEnd = part.indexOf("\r\n\r\n");
+          if (headerEnd === -1) continue;
+          const partHeaders = part.slice(0, headerEnd);
+          const filenameMatch = partHeaders.match(/filename="([^"]+)"/);
+          if (filenameMatch) {
+            let bodyStr = part.slice(headerEnd + 4);
+            if (bodyStr.endsWith("\r\n")) bodyStr = bodyStr.slice(0, -2);
+            const fileBuffer = Buffer.from(bodyStr, "binary");
+            const ext = pathMod.extname(filenameMatch[1]) || ".png";
+            const fname = `${crypto.randomUUID()}${ext}`;
+            await fsP.writeFile(pathMod.join(dir, fname), fileBuffer);
+            savedFiles.push({ url: `/uploads/epics/${id.value}/${fname}`, filename: filenameMatch[1] });
+          }
+        }
+        if (savedFiles.length === 0) return respond(422, { message: "no files found in upload" });
+        return respond(200, { attachments: savedFiles });
+      }
+      if (method === "GET" && epicAttachMatch) {
+        const id = validateUuidParam(epicAttachMatch[1]);
+        if (!id.ok) return respondValidation(id.message);
+        const fsP = await import("node:fs/promises");
+        const pathMod = await import("node:path");
+        const dir = pathMod.join(process.cwd(), "public", "uploads", "epics", id.value);
+        try {
+          const files = await fsP.readdir(dir);
+          const attachments = files.map((f) => ({ url: `/uploads/epics/${id.value}/${f}`, filename: f }));
+          return respond(200, { attachments });
+        } catch {
+          return respond(200, { attachments: [] });
+        }
+      }
+
       const approvalMatch = path.match(/^\/api\/v1\/epics\/([^/]+)\/approvals$/);
       if (method === "POST" && approvalMatch) {
         const id = validateUuidParam(approvalMatch[1]);
@@ -738,11 +794,225 @@ export const startNodeHttpServer = (
           return respond(r.status, r.body);
         }
 
-        // Agent Chat
+        // Agent Chat (v1)
         if (method === "POST" && path === "/api/v1/agent/chat") {
           const body = await parseJsonBody(req);
           const r = await configCrud.agentChat(body as any);
           return respond(r.status, r.body);
+        }
+
+        // ── Agent Orchestrator (v2) ──
+        if (method === "POST" && path === "/api/v2/agent/execute") {
+          const body = await parseJsonBody(req) as { goal?: string; context?: Record<string, unknown>; epic_id?: string };
+          if (!body.goal?.trim()) return respond(400, { message: "goal is required" });
+          const jwt = extractJwt(headers);
+          const { AgentOrchestrator } = await import("../../application/services/AgentOrchestrator");
+          const orchestrator = new AgentOrchestrator(configCrud.db);
+          const result = await orchestrator.execute({
+            goal: body.goal,
+            context: body.context,
+            userId: jwt?.sub,
+            epicId: body.epic_id,
+          });
+          return respond(200, result);
+        }
+
+        const agentSessionMatch = path.match(/^\/api\/v2\/agent\/session\/([^/]+)$/);
+        if (method === "GET" && agentSessionMatch) {
+          const sessionId = agentSessionMatch[1];
+          const { AgentOrchestrator } = await import("../../application/services/AgentOrchestrator");
+          const orchestrator = new AgentOrchestrator(configCrud.db);
+          const details = await orchestrator.getSessionDetails(sessionId);
+          if (!details) return respond(404, { message: "Session not found" });
+          return respond(200, details);
+        }
+
+        if (method === "GET" && path === "/api/v2/agent/sessions") {
+          const jwt = extractJwt(headers);
+          const { AgentOrchestrator } = await import("../../application/services/AgentOrchestrator");
+          const orchestrator = new AgentOrchestrator(configCrud.db);
+          const sessions = await orchestrator.listSessions(jwt?.sub);
+          return respond(200, { sessions });
+        }
+
+        // Get execution steps for a plan
+        const execStepsMatch = path.match(/^\/api\/v2\/agent\/plans\/([^/]+)\/steps$/);
+        if (method === "GET" && execStepsMatch) {
+          const { ExecutionPlanEngine } = await import("../../application/services/ExecutionPlanEngine");
+          const engine = new ExecutionPlanEngine(configCrud.db);
+          const steps = await engine.getSteps(execStepsMatch[1]);
+          return respond(200, { steps });
+        }
+
+        // ── Capability Resolver (v2) ──
+
+        // Resolve capability → skills
+        const capResolveMatch = path.match(/^\/api\/v2\/capabilities\/([^/]+)\/resolve$/);
+        if (method === "GET" && capResolveMatch) {
+          const { CapabilityResolver } = await import("../../application/services/CapabilityResolver");
+          const resolver = new CapabilityResolver(configCrud.db);
+          const resolved = await resolver.resolveCapability(capResolveMatch[1]);
+          if (!resolved) return respond(404, { message: "Capability not found" });
+          return respond(200, resolved);
+        }
+
+        // List all capability→skill mappings
+        if (method === "GET" && path === "/api/v2/capabilities/mappings") {
+          const { CapabilityResolver } = await import("../../application/services/CapabilityResolver");
+          const resolver = new CapabilityResolver(configCrud.db);
+          const mappings = await resolver.listAllMappings();
+          return respond(200, { mappings });
+        }
+
+        // Add skill to capability
+        if (method === "POST" && path === "/api/v2/capabilities/skills") {
+          const body = await parseJsonBody(req) as { capability_id?: string; skill_id?: string; execution_order?: number; required?: boolean; config?: Record<string, unknown> };
+          if (!body.capability_id || !body.skill_id) return respond(400, { message: "capability_id and skill_id required" });
+          const { CapabilityResolver } = await import("../../application/services/CapabilityResolver");
+          const resolver = new CapabilityResolver(configCrud.db);
+          await resolver.addSkillToCapability(body.capability_id, body.skill_id, body.execution_order ?? 0, body.required ?? true, body.config ?? {});
+          return respond(201, { message: "Skill added to capability" });
+        }
+
+        // Remove skill from capability
+        const removeCapSkillMatch = path.match(/^\/api\/v2\/capabilities\/([^/]+)\/skills\/([^/]+)$/);
+        if (method === "DELETE" && removeCapSkillMatch) {
+          const { CapabilityResolver } = await import("../../application/services/CapabilityResolver");
+          const resolver = new CapabilityResolver(configCrud.db);
+          await resolver.removeSkillFromCapability(removeCapSkillMatch[1], removeCapSkillMatch[2]);
+          return respond(200, { message: "Skill removed from capability" });
+        }
+
+        // ── Stage AI Engine (v2) ──
+
+        // List all stage→capability/skill mappings
+        if (method === "GET" && path === "/api/v2/stage-ai/mappings") {
+          const { StageSkillRouter } = await import("../../application/services/StageSkillRouter");
+          const router = new StageSkillRouter(configCrud.db);
+          const mappings = await router.listAllMappings();
+          return respond(200, { mappings });
+        }
+
+        // Get mappings for a specific stage
+        const stageMappingMatch = path.match(/^\/api\/v2\/stage-ai\/mappings\/([A-Z_]+)$/);
+        if (method === "GET" && stageMappingMatch) {
+          const { StageSkillRouter } = await import("../../application/services/StageSkillRouter");
+          const router = new StageSkillRouter(configCrud.db);
+          const resolution = await router.resolve(stageMappingMatch[1], "all");
+          return respond(200, resolution);
+        }
+
+        // Add capability to stage
+        if (method === "POST" && path === "/api/v2/stage-ai/capabilities") {
+          const body = await parseJsonBody(req) as { stage_code?: string; capability_id?: string; execution_mode?: string; priority?: number; config?: Record<string, unknown> };
+          if (!body.stage_code || !body.capability_id) return respond(400, { message: "stage_code and capability_id required" });
+          const { StageSkillRouter } = await import("../../application/services/StageSkillRouter");
+          const router = new StageSkillRouter(configCrud.db);
+          await router.addCapability(body.stage_code, body.capability_id, (body.execution_mode as "automatic" | "manual") ?? "automatic", body.priority ?? 0, body.config ?? {});
+          return respond(201, { message: "Capability mapping created" });
+        }
+
+        // Add skill to stage
+        if (method === "POST" && path === "/api/v2/stage-ai/skills") {
+          const body = await parseJsonBody(req) as { stage_code?: string; skill_id?: string; execution_order?: number; execution_mode?: string; config?: Record<string, unknown> };
+          if (!body.stage_code || !body.skill_id) return respond(400, { message: "stage_code and skill_id required" });
+          const { StageSkillRouter } = await import("../../application/services/StageSkillRouter");
+          const router = new StageSkillRouter(configCrud.db);
+          await router.addSkill(body.stage_code, body.skill_id, body.execution_order ?? 0, (body.execution_mode as "automatic" | "manual") ?? "automatic", body.config ?? {});
+          return respond(201, { message: "Skill mapping created" });
+        }
+
+        // Remove capability from stage
+        const removeCapMatch = path.match(/^\/api\/v2\/stage-ai\/capabilities\/([A-Z_]+)\/([^/]+)$/);
+        if (method === "DELETE" && removeCapMatch) {
+          const { StageSkillRouter } = await import("../../application/services/StageSkillRouter");
+          const router = new StageSkillRouter(configCrud.db);
+          await router.removeCapability(removeCapMatch[1], removeCapMatch[2]);
+          return respond(200, { message: "Capability mapping removed" });
+        }
+
+        // Remove skill from stage
+        const removeSkillMatch = path.match(/^\/api\/v2\/stage-ai\/skills\/([A-Z_]+)\/([^/]+)$/);
+        if (method === "DELETE" && removeSkillMatch) {
+          const { StageSkillRouter } = await import("../../application/services/StageSkillRouter");
+          const router = new StageSkillRouter(configCrud.db);
+          await router.removeSkill(removeSkillMatch[1], removeSkillMatch[2]);
+          return respond(200, { message: "Skill mapping removed" });
+        }
+
+        // Manually trigger Stage AI for an epic
+        if (method === "POST" && path === "/api/v2/stage-ai/trigger") {
+          const body = await parseJsonBody(req) as { epic_id?: string; stage_code?: string; trigger_event?: string };
+          if (!body.epic_id || !body.stage_code) return respond(400, { message: "epic_id and stage_code required" });
+          const jwt = extractJwt(headers);
+          const { StageAIEngine } = await import("../../application/services/StageAIEngine");
+          const engine = new StageAIEngine(configCrud.db);
+          const result = await engine.trigger({
+            epicId: body.epic_id,
+            stageCode: body.stage_code,
+            triggerEvent: (body.trigger_event ?? "initiative.stage.changed") as "initiative.stage.changed",
+            userId: jwt?.sub,
+          });
+          return respond(200, result);
+        }
+
+        // Get Stage AI execution history for an epic
+        const stageAiHistoryMatch = path.match(/^\/api\/v2\/stage-ai\/history\/([^/]+)$/);
+        if (method === "GET" && stageAiHistoryMatch) {
+          const { StageAIEngine } = await import("../../application/services/StageAIEngine");
+          const engine = new StageAIEngine(configCrud.db);
+          const history = await engine.getExecutionHistory(stageAiHistoryMatch[1]);
+          return respond(200, { executions: history });
+        }
+
+        // ── Decision Intelligence Engine (v2) ──
+
+        // Run full analysis for an epic
+        const decisionAnalyzeMatch = path.match(/^\/api\/v2\/decision\/analyze\/([^/]+)$/);
+        if (method === "POST" && decisionAnalyzeMatch) {
+          const { DecisionIntelligenceEngine } = await import("../../application/services/DecisionIntelligenceEngine");
+          const engine = new DecisionIntelligenceEngine(configCrud.db);
+          const result = await engine.analyze(decisionAnalyzeMatch[1]);
+          return respond(200, result);
+        }
+
+        // Get latest scores for an epic
+        const decisionScoresMatch = path.match(/^\/api\/v2\/decision\/scores\/([^/]+)$/);
+        if (method === "GET" && decisionScoresMatch) {
+          const { DecisionIntelligenceEngine } = await import("../../application/services/DecisionIntelligenceEngine");
+          const engine = new DecisionIntelligenceEngine(configCrud.db);
+          const scores = await engine.getScores(decisionScoresMatch[1]);
+          if (!scores) return respond(404, { message: "No scores found for this epic" });
+          return respond(200, scores);
+        }
+
+        // Get score history for an epic
+        const decisionHistoryMatch = path.match(/^\/api\/v2\/decision\/scores\/([^/]+)\/history$/);
+        if (method === "GET" && decisionHistoryMatch) {
+          const { DecisionIntelligenceEngine } = await import("../../application/services/DecisionIntelligenceEngine");
+          const engine = new DecisionIntelligenceEngine(configCrud.db);
+          const history = await engine.getScoreHistory(decisionHistoryMatch[1]);
+          return respond(200, { scores: history });
+        }
+
+        // Get insights for an epic
+        const decisionInsightsMatch = path.match(/^\/api\/v2\/decision\/insights\/([^/]+)$/);
+        if (method === "GET" && decisionInsightsMatch) {
+          const { DecisionIntelligenceEngine } = await import("../../application/services/DecisionIntelligenceEngine");
+          const engine = new DecisionIntelligenceEngine(configCrud.db);
+          const url = new URL(path, "http://localhost");
+          const typeFilter = url.searchParams.get("type") ?? undefined;
+          const insights = await engine.getInsights(decisionInsightsMatch[1], typeFilter);
+          return respond(200, { insights });
+        }
+
+        // Get analysis runs for an epic
+        const decisionRunsMatch = path.match(/^\/api\/v2\/decision\/runs\/([^/]+)$/);
+        if (method === "GET" && decisionRunsMatch) {
+          const { DecisionIntelligenceEngine } = await import("../../application/services/DecisionIntelligenceEngine");
+          const engine = new DecisionIntelligenceEngine(configCrud.db);
+          const runs = await engine.getAnalysisRuns(decisionRunsMatch[1]);
+          return respond(200, { runs });
         }
 
         // Knowledge items update

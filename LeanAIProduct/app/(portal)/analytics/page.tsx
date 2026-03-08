@@ -50,13 +50,16 @@ export default function AnalyticsPage() {
   const deptBreakdown = useMemo(() => {
     const ai = approvalInsightsQuery?.data?.byDepartment;
     if (!ai) return [];
-    return Object.entries(ai).map(([dept, stats]) => ({
-      department: dept,
-      approved: stats.approved,
-      rejected: stats.rejected,
-      pending: stats.pending,
-      total: stats.approved + stats.rejected + stats.pending,
-    }));
+    return Object.entries(ai).map(([dept, stats]) => {
+      const s = stats as { approved: number; rejected: number; pending: number };
+      return {
+        department: dept,
+        approved: s.approved,
+        rejected: s.rejected,
+        pending: s.pending,
+        total: s.approved + s.rejected + s.pending,
+      };
+    });
   }, [approvalInsightsQuery?.data]);
 
   const handleStageClick = (entry: { stage: string; value: number }) => {

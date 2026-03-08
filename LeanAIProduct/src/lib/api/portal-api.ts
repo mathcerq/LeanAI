@@ -1,6 +1,6 @@
 import { apiFetch } from "@/lib/api/client";
 import type { DecisionInput } from "@/types/approval";
-import type { AiAssessment } from "@/types/analysis";
+import type { AiAssessment, InitiativeScores, InitiativeInsight, AnalysisRun, AnalysisResult } from "@/types/analysis";
 import type { CreateEpicInput, Epic } from "@/types/epic";
 import type { Initiative } from "@/types/initiative";
 import type { AuthUser } from "@/stores/auth-store";
@@ -118,6 +118,16 @@ export const portalApi = {
       method: "POST",
     }),
   getEpicArtifacts: (epicId: string) => apiFetch<{ id: string; type: string; content: string; generatedByAi: boolean; createdAt: string }[]>(`/api/v1/epics/${epicId}/artifacts`),
+  uploadEpicAttachments: async (epicId: string, files: File[]): Promise<{ attachments: { url: string; filename: string }[] }> => {
+    const formData = new FormData();
+    files.forEach((f) => formData.append("files", f));
+    const API = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3000";
+    const token = typeof window !== "undefined" ? JSON.parse(localStorage.getItem("leanai-portal-auth") ?? "{}")?.state?.token : null;
+    const res = await fetch(`${API}/api/v1/epics/${epicId}/attachments`, { method: "POST", body: formData, headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new Error("Upload failed");
+    return res.json();
+  },
+  getEpicAttachments: (epicId: string) => apiFetch<{ attachments: { url: string; filename: string }[] }>(`/api/v1/epics/${epicId}/attachments`),
   generateBusinessCase: async (epicId: string) => {
     try {
       return await apiFetch<unknown>(`/api/v1/epics/${epicId}/generate-business-case`, { method: "POST" });
@@ -153,6 +163,18 @@ export const portalApi = {
   getApprovalInsights: () => apiFetch<ApprovalInsights>("/api/v1/insights/approvals"),
   healthLive: () => apiFetch<HealthStatus>("/health/live"),
   healthReady: () => apiFetch<HealthStatus>("/health/ready"),
+
+  // --- Decision Intelligence ---
+  runDecisionAnalysis: (epicId: string) =>
+    apiFetch<AnalysisResult>(`/api/v2/decision/analyze/${epicId}`, { method: "POST" }),
+  getDecisionScores: (epicId: string) =>
+    apiFetch<InitiativeScores>(`/api/v2/decision/scores/${epicId}`),
+  getDecisionScoreHistory: (epicId: string) =>
+    apiFetch<{ scores: InitiativeScores[] }>(`/api/v2/decision/scores/${epicId}/history`),
+  getDecisionInsights: (epicId: string) =>
+    apiFetch<{ insights: InitiativeInsight[] }>(`/api/v2/decision/insights/${epicId}`),
+  getDecisionRuns: (epicId: string) =>
+    apiFetch<{ runs: AnalysisRun[] }>(`/api/v2/decision/runs/${epicId}`),
 
   // --- User-Scoped ---
   getMyEpics: () => apiFetch<Epic[]>("/api/v1/users/me/epics"),
