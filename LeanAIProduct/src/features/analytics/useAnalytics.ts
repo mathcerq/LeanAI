@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useDashboardSummary } from "@/features/dashboard/useDashboardSummary";
 
 export const useAnalytics = () => {
-  const { outcomesQuery, initiativeBoardQuery } = useDashboardSummary();
+  const { outcomesQuery, approvalInsightsQuery, initiativeBoardQuery } = useDashboardSummary();
 
   const chartData = useMemo(() => {
     const stageDistribution = outcomesQuery.data?.stageDistribution ?? {};
@@ -18,5 +18,5 @@ export const useAnalytics = () => {
     }));
   }, [initiativeBoardQuery.data]);
 
-  return { outcomesQuery, initiativeBoardQuery, chartData, participantsPerInitiative };
+  return { outcomesQuery, approvalInsightsQuery, initiativeBoardQuery, chartData, participantsPerInitiative };
 };

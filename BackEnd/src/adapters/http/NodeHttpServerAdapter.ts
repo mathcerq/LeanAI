@@ -4,6 +4,7 @@ import { LeanPortfolioHttpHandlers } from "./LeanPortfolioHttpHandlers";
 import { ApiKeyAuthorizer, AuthRole, createApiKeyAuthorizer } from "./ApiKeyAuth";
 import { AuthHttpHandlers } from "./AuthHandlers";
 import { IdentityHttpHandlers } from "./IdentityHandlers";
+import { ConfigCrudHandlers } from "./ConfigCrudHandlers";
 import { verifyJwt, JwtPayload } from "./JwtAuth";
 import { isAppError } from "../../application/errors";
 import {
@@ -78,6 +79,7 @@ interface StartServerOptions {
   jwtSecret?: string;
   authHandlers?: AuthHttpHandlers;
   identityHandlers?: IdentityHttpHandlers;
+  configCrud?: ConfigCrudHandlers;
 }
 
 const guard = (
@@ -105,6 +107,7 @@ export const startNodeHttpServer = (
   const jwtSecret = options.jwtSecret ?? "leanai-dev-secret";
   const authHandlers = options.authHandlers;
   const identityHandlers = options.identityHandlers;
+  const configCrud = options.configCrud;
   const authorizer = createApiKeyAuthorizer({
     enabled: options.auth?.enabled ?? false,
     keys: options.auth?.keys ?? {},
@@ -168,6 +171,29 @@ export const startNodeHttpServer = (
             status: "not_ready",
             message: "dependencies unavailable",
           });
+        }
+      }
+
+      // ── Branding (public GET, serves uploaded files) ──
+      if (configCrud && method === "GET" && path === "/api/v1/config/branding") {
+        const r = await configCrud.getBranding();
+        return respond(r.status, r.body);
+      }
+      if (method === "GET" && path.startsWith("/uploads/")) {
+        try {
+          const fsP = await import("node:fs/promises");
+          const pathMod = await import("node:path");
+          const filePath = pathMod.join(process.cwd(), "public", path);
+          const data = await fsP.readFile(filePath);
+          const ext = pathMod.extname(filePath).slice(1);
+          const mimeMap: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", svg: "image/svg+xml", webp: "image/webp" };
+          res.statusCode = 200;
+          res.setHeader("content-type", mimeMap[ext] ?? "application/octet-stream");
+          res.setHeader("cache-control", "public, max-age=86400");
+          res.end(data);
+          return;
+        } catch {
+          return respond(404, { message: "file not found" });
         }
       }
 
@@ -284,6 +310,19 @@ export const startNodeHttpServer = (
         return respond(response.status, response.body);
       }
 
+      if (configCrud) {
+        const initiativeItemMatch = path.match(/^\/api\/v1\/initiatives\/([^/]+)$/);
+        if (initiativeItemMatch) {
+          if (method === "PATCH") { const body = await parseJsonBody(req); const r = await configCrud.updateInitiative(initiativeItemMatch[1], body as any); return respond(r.status, r.body); }
+          if (method === "DELETE") { const r = await configCrud.deleteInitiative(initiativeItemMatch[1]); return respond(r.status, r.body); }
+        }
+        const participationMatch = path.match(/^\/api\/v1\/initiatives\/([^/]+)\/teams\/([^/]+)$/);
+        if (participationMatch && method === "DELETE") {
+          const r = await configCrud.removeParticipation(participationMatch[1], participationMatch[2]);
+          return respond(r.status, r.body);
+        }
+      }
+
       if (method === "POST" && path === "/api/v1/teams") {
         if (!guard(authorizer, authContext, ["ADMIN"], respond)) return;
         const body = await parseJsonBody(req);
@@ -297,6 +336,14 @@ export const startNodeHttpServer = (
         if (!guard(authorizer, authContext, ["ADMIN", "AUDITOR", "SERVICE"], respond)) return;
         const response = await handlers.listTeams();
         return respond(response.status, response.body);
+      }
+
+      if (configCrud) {
+        const teamItemMatch = path.match(/^\/api\/v1\/teams\/([^/]+)$/);
+        if (teamItemMatch) {
+          if (method === "PATCH") { const body = await parseJsonBody(req); const r = await configCrud.updateTeam(teamItemMatch[1], body as any); return respond(r.status, r.body); }
+          if (method === "DELETE") { const r = await configCrud.deleteTeam(teamItemMatch[1]); return respond(r.status, r.body); }
+        }
       }
 
       if (method === "GET" && path === "/api/v1/governance/gate-policies") {
@@ -447,7 +494,9 @@ export const startNodeHttpServer = (
           const body = await parseJsonBody(req);
           const validated = validateLoginRequest(body);
           if (!validated.ok) return respondValidation(validated.message);
-          const response = await authHandlers.login(validated.value as any);
+          const ip = (headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() ?? req.socket?.remoteAddress ?? "unknown";
+          const userAgent = (headers["user-agent"] as string) ?? "unknown";
+          const response = await authHandlers.login(validated.value as any, { ip, userAgent });
           return respond(response.status, response.body);
         }
 
@@ -556,6 +605,339 @@ export const startNodeHttpServer = (
             const response = await identityHandlers.removeUserRole(id.value, validated.value as any);
             return respond(response.status, response.body);
           }
+        }
+      }
+
+      // ── Config CRUD routes ──
+      if (configCrud) {
+        const taxonomyMatch = path.match(/^\/api\/v1\/config\/taxonomy\/([a-z_]+)$/);
+        if (taxonomyMatch) {
+          const type = taxonomyMatch[1];
+          if (method === "GET") { const r = await configCrud.listTaxonomy(type); return respond(r.status, r.body); }
+          if (method === "POST") { const body = await parseJsonBody(req); const r = await configCrud.createTaxonomy(type, body as any); return respond(r.status, r.body); }
+        }
+        const taxonomyItemMatch = path.match(/^\/api\/v1\/config\/taxonomy\/([a-z_]+)\/([^/]+)$/);
+        if (taxonomyItemMatch) {
+          if (method === "PATCH") { const body = await parseJsonBody(req); const r = await configCrud.updateTaxonomy(taxonomyItemMatch[2], body as any); return respond(r.status, r.body); }
+          if (method === "DELETE") { const r = await configCrud.deleteTaxonomy(taxonomyItemMatch[2]); return respond(r.status, r.body); }
+        }
+
+        if (path === "/api/v1/config/skills") {
+          if (method === "GET") { const r = await configCrud.listSkills(); return respond(r.status, r.body); }
+          if (method === "POST") { const body = await parseJsonBody(req); const r = await configCrud.createSkill(body as any); return respond(r.status, r.body); }
+        }
+        const skillItemMatch = path.match(/^\/api\/v1\/config\/skills\/([^/]+)$/);
+        if (skillItemMatch) {
+          if (method === "PATCH") { const body = await parseJsonBody(req); const r = await configCrud.updateSkill(skillItemMatch[1], body as any); return respond(r.status, r.body); }
+          if (method === "DELETE") { const r = await configCrud.deleteSkill(skillItemMatch[1]); return respond(r.status, r.body); }
+        }
+
+        if (path === "/api/v1/config/skill-types") {
+          if (method === "GET") { const r = await configCrud.listSkillTypes(); return respond(r.status, r.body); }
+          if (method === "POST") { const body = await parseJsonBody(req); const r = await configCrud.createSkillType(body as any); return respond(r.status, r.body); }
+        }
+        const skillTypeItemMatch = path.match(/^\/api\/v1\/config\/skill-types\/([^/]+)$/);
+        if (skillTypeItemMatch) {
+          if (method === "PATCH") { const body = await parseJsonBody(req); const r = await configCrud.updateSkillType(skillTypeItemMatch[1], body as any); return respond(r.status, r.body); }
+          if (method === "DELETE") { const r = await configCrud.deleteSkillType(skillTypeItemMatch[1]); return respond(r.status, r.body); }
+        }
+
+        if (path === "/api/v1/config/capabilities") {
+          if (method === "GET") { const r = await configCrud.listCapabilities(); return respond(r.status, r.body); }
+          if (method === "POST") { const body = await parseJsonBody(req); const r = await configCrud.createCapability(body as any); return respond(r.status, r.body); }
+        }
+        const capabilityItemMatch = path.match(/^\/api\/v1\/config\/capabilities\/([^/]+)$/);
+        if (capabilityItemMatch) {
+          if (method === "PATCH") { const body = await parseJsonBody(req); const r = await configCrud.updateCapability(capabilityItemMatch[1], body as any); return respond(r.status, r.body); }
+          if (method === "DELETE") { const r = await configCrud.deleteCapability(capabilityItemMatch[1]); return respond(r.status, r.body); }
+        }
+
+        if (path === "/api/v1/config/workflow-transitions") {
+          if (method === "GET") { const r = await configCrud.listWorkflowTransitions(); return respond(r.status, r.body); }
+          if (method === "POST") { const body = await parseJsonBody(req); const r = await configCrud.createWorkflowTransition(body as any); return respond(r.status, r.body); }
+        }
+        const wfTransitionItemMatch = path.match(/^\/api\/v1\/config\/workflow-transitions\/([^/]+)$/);
+        if (wfTransitionItemMatch) {
+          if (method === "PATCH") { const body = await parseJsonBody(req); const r = await configCrud.updateWorkflowTransition(wfTransitionItemMatch[1], body as any); return respond(r.status, r.body); }
+          if (method === "DELETE") { const r = await configCrud.deleteWorkflowTransition(wfTransitionItemMatch[1]); return respond(r.status, r.body); }
+        }
+
+        if (path === "/api/v1/config/workflow-stage-artifacts") {
+          if (method === "GET") { const r = await configCrud.listWorkflowStageArtifacts(); return respond(r.status, r.body); }
+          if (method === "POST") { const body = await parseJsonBody(req); const r = await configCrud.createWorkflowStageArtifact(body as any); return respond(r.status, r.body); }
+        }
+        const wfArtifactItemMatch = path.match(/^\/api\/v1\/config\/workflow-stage-artifacts\/([^/]+)$/);
+        if (wfArtifactItemMatch) {
+          if (method === "PATCH") { const body = await parseJsonBody(req); const r = await configCrud.updateWorkflowStageArtifact(wfArtifactItemMatch[1], body as any); return respond(r.status, r.body); }
+          if (method === "DELETE") { const r = await configCrud.deleteWorkflowStageArtifact(wfArtifactItemMatch[1]); return respond(r.status, r.body); }
+        }
+
+        if (path === "/api/v1/config/compliance-rules") {
+          if (method === "GET") { const r = await configCrud.listComplianceRules(); return respond(r.status, r.body); }
+          if (method === "POST") { const body = await parseJsonBody(req); const r = await configCrud.createComplianceRule(body as any); return respond(r.status, r.body); }
+        }
+        const complianceToggleMatch = path.match(/^\/api\/v1\/config\/compliance-rules\/([^/]+)\/toggle$/);
+        if (method === "PATCH" && complianceToggleMatch) {
+          const body = await parseJsonBody(req);
+          const r = await configCrud.toggleComplianceRule(complianceToggleMatch[1], !!(body as any).enabled);
+          return respond(r.status, r.body);
+        }
+        const complianceItemMatch = path.match(/^\/api\/v1\/config\/compliance-rules\/([^/]+)$/);
+        if (complianceItemMatch) {
+          if (method === "PATCH") { const body = await parseJsonBody(req); const r = await configCrud.updateComplianceRule(complianceItemMatch[1], body as any); return respond(r.status, r.body); }
+          if (method === "DELETE") { const r = await configCrud.deleteComplianceRule(complianceItemMatch[1]); return respond(r.status, r.body); }
+        }
+
+        if (path === "/api/v1/config/knowledge-documents") {
+          if (method === "GET") { const r = await configCrud.listKnowledgeDocuments(); return respond(r.status, r.body); }
+          if (method === "POST") { const body = await parseJsonBody(req); const r = await configCrud.createKnowledgeDocument(body as any); return respond(r.status, r.body); }
+        }
+        const knowledgeDocItemMatch = path.match(/^\/api\/v1\/config\/knowledge-documents\/([^/]+)$/);
+        if (knowledgeDocItemMatch) {
+          if (method === "PATCH") { const body = await parseJsonBody(req); const r = await configCrud.updateKnowledgeDocument(knowledgeDocItemMatch[1], body as any); return respond(r.status, r.body); }
+          if (method === "DELETE") { const r = await configCrud.deleteKnowledgeDocument(knowledgeDocItemMatch[1]); return respond(r.status, r.body); }
+        }
+
+        // Upload content for a document
+        const docContentMatch = path.match(/^\/api\/v1\/config\/knowledge-documents\/([^/]+)\/content$/);
+        if (method === "PUT" && docContentMatch) {
+          const body = await parseJsonBody(req);
+          const r = await configCrud.uploadDocumentContent(docContentMatch[1], body as any);
+          return respond(r.status, r.body);
+        }
+
+        // Trigger indexing for a document
+        const docIndexMatch = path.match(/^\/api\/v1\/config\/knowledge-documents\/([^/]+)\/index$/);
+        if (method === "POST" && docIndexMatch) {
+          const body = await parseJsonBody(req);
+          const r = await configCrud.indexDocument(docIndexMatch[1], body as any);
+          return respond(r.status, r.body);
+        }
+
+        // Knowledge Indices CRUD
+        if (path === "/api/v1/config/knowledge-indices") {
+          if (method === "GET") { const r = await configCrud.listIndices(); return respond(r.status, r.body); }
+          if (method === "POST") { const body = await parseJsonBody(req); const r = await configCrud.createIndex(body as any); return respond(r.status, r.body); }
+        }
+        const indexDeleteMatch = path.match(/^\/api\/v1\/config\/knowledge-indices\/([^/]+)$/);
+        if (method === "DELETE" && indexDeleteMatch) {
+          const r = await configCrud.deleteIndex(indexDeleteMatch[1]);
+          return respond(r.status, r.body);
+        }
+
+        // Semantic Search
+        if (method === "POST" && path === "/api/v1/config/knowledge-search") {
+          const body = await parseJsonBody(req);
+          const r = await configCrud.searchKnowledge(body as any);
+          return respond(r.status, r.body);
+        }
+
+        // Indexing Stats
+        if (method === "GET" && path === "/api/v1/config/knowledge-stats") {
+          const r = await configCrud.getIndexingStats();
+          return respond(r.status, r.body);
+        }
+
+        // Agent Chat
+        if (method === "POST" && path === "/api/v1/agent/chat") {
+          const body = await parseJsonBody(req);
+          const r = await configCrud.agentChat(body as any);
+          return respond(r.status, r.body);
+        }
+
+        // Knowledge items update
+        const knowledgeItemMatch = path.match(/^\/api\/v1\/knowledge-items\/([^/]+)$/);
+        if (method === "PATCH" && knowledgeItemMatch) { const body = await parseJsonBody(req); const r = await configCrud.updateKnowledgeItem(knowledgeItemMatch[1], body as any); return respond(r.status, r.body); }
+
+        // PATCH/DELETE routes for gate-policies, resources, services, mappings
+        const gatePolicyDeleteMatch = path.match(/^\/api\/v1\/governance\/gate-policies\/([^/]+)$/);
+        if (method === "DELETE" && gatePolicyDeleteMatch) { const r = await configCrud.deleteGatePolicy(gatePolicyDeleteMatch[1]); return respond(r.status, r.body); }
+
+        const resourceItemMatch = path.match(/^\/api\/v1\/resource-registry\/resources\/([^/]+)$/);
+        if (resourceItemMatch) {
+          if (method === "PATCH") { const body = await parseJsonBody(req); const r = await configCrud.updateResource(resourceItemMatch[1], body as any); return respond(r.status, r.body); }
+          if (method === "DELETE") { const r = await configCrud.deleteResource(resourceItemMatch[1]); return respond(r.status, r.body); }
+        }
+
+        const serviceItemMatch = path.match(/^\/api\/v1\/resource-registry\/services\/([^/]+)$/);
+        if (serviceItemMatch) {
+          if (method === "PATCH") { const body = await parseJsonBody(req); const r = await configCrud.updateService(serviceItemMatch[1], body as any); return respond(r.status, r.body); }
+          if (method === "DELETE") { const r = await configCrud.deleteService(serviceItemMatch[1]); return respond(r.status, r.body); }
+        }
+
+        const mappingDeleteMatch = path.match(/^\/api\/v1\/resource-registry\/mappings\/([^/]+)$/);
+        if (method === "DELETE" && mappingDeleteMatch) { const r = await configCrud.deleteMapping(mappingDeleteMatch[1]); return respond(r.status, r.body); }
+
+        if (method === "GET" && path === "/api/v1/config/collaboration-map") {
+          const r = await configCrud.getCollaborationMap();
+          return respond(r.status, r.body);
+        }
+
+        if (method === "GET" && path === "/api/v1/config/system-logs") {
+          const r = await configCrud.getSystemLogs();
+          return respond(r.status, r.body);
+        }
+
+        if (method === "GET" && path === "/api/v1/config/system-metrics") {
+          const r = await configCrud.getSystemMetrics();
+          return respond(r.status, r.body);
+        }
+
+        if (method === "GET" && path === "/api/v1/config/service-health") {
+          const r = await configCrud.getServiceHealth();
+          return respond(r.status, r.body);
+        }
+
+        // Worker Jobs
+        if (path === "/api/v1/config/worker-jobs") {
+          if (method === "GET") { const r = await configCrud.listWorkerJobs(); return respond(r.status, r.body); }
+          if (method === "POST") { const body = await parseJsonBody(req); const r = await configCrud.enqueueJob(body as any); return respond(r.status, r.body); }
+        }
+        if (method === "GET" && path === "/api/v1/config/worker-runs") {
+          const r = await configCrud.getWorkerRuns();
+          return respond(r.status, r.body);
+        }
+
+        // Groups CRUD
+        if (path === "/api/v1/config/groups") {
+          if (method === "GET") { const r = await configCrud.listGroups(); return respond(r.status, r.body); }
+          if (method === "POST") { const body = await parseJsonBody(req); const r = await configCrud.createGroup(body as any); return respond(r.status, r.body); }
+        }
+        const groupDeleteMatch = path.match(/^\/api\/v1\/config\/groups\/([^/]+)$/);
+        if (method === "DELETE" && groupDeleteMatch) {
+          const r = await configCrud.deleteGroup(groupDeleteMatch[1]);
+          return respond(r.status, r.body);
+        }
+        const groupMembersMatch = path.match(/^\/api\/v1\/config\/groups\/([^/]+)\/members$/);
+        if (groupMembersMatch) {
+          const gid = groupMembersMatch[1];
+          if (method === "GET") { const r = await configCrud.listGroupMembers(gid); return respond(r.status, r.body); }
+          if (method === "POST") { const body = await parseJsonBody(req); const r = await configCrud.addGroupMember(gid, body as any); return respond(r.status, r.body); }
+        }
+        const groupMemberDeleteMatch = path.match(/^\/api\/v1\/config\/groups\/([^/]+)\/members\/([^/]+)$/);
+        if (method === "DELETE" && groupMemberDeleteMatch) {
+          const r = await configCrud.removeGroupMember(groupMemberDeleteMatch[1], groupMemberDeleteMatch[2]);
+          return respond(r.status, r.body);
+        }
+
+        // Sessions
+        if (path === "/api/v1/config/sessions") {
+          if (method === "GET") { const r = await configCrud.listSessions(); return respond(r.status, r.body); }
+        }
+        const sessionRevokeMatch = path.match(/^\/api\/v1\/config\/sessions\/([^/]+)\/revoke$/);
+        if (method === "POST" && sessionRevokeMatch) {
+          const r = await configCrud.revokeSession(sessionRevokeMatch[1]);
+          return respond(r.status, r.body);
+        }
+        const sessionRevokeAllMatch = path.match(/^\/api\/v1\/config\/sessions\/users\/([^/]+)\/revoke-all$/);
+        if (method === "POST" && sessionRevokeAllMatch) {
+          const r = await configCrud.revokeAllUserSessions(sessionRevokeAllMatch[1]);
+          return respond(r.status, r.body);
+        }
+
+        // Token Usage
+        if (method === "GET" && path === "/api/v1/config/token-usage/summary") {
+          const days = url.searchParams.get("days") ? Number(url.searchParams.get("days")) : undefined;
+          const feature = url.searchParams.get("feature") ?? undefined;
+          const model = url.searchParams.get("model") ?? undefined;
+          const r = await configCrud.getTokenUsageSummary({ days, feature, model });
+          return respond(r.status, r.body);
+        }
+        if (method === "GET" && path === "/api/v1/config/token-usage/logs") {
+          const limit = url.searchParams.get("limit") ? Number(url.searchParams.get("limit")) : undefined;
+          const feature = url.searchParams.get("feature") ?? undefined;
+          const model = url.searchParams.get("model") ?? undefined;
+          const r = await configCrud.listTokenUsageLogs({ limit, feature, model });
+          return respond(r.status, r.body);
+        }
+
+        // LLM Pricing Config
+        if (path === "/api/v1/config/llm-pricing") {
+          if (method === "GET") { const r = await configCrud.listPricingConfig(); return respond(r.status, r.body); }
+          if (method === "POST") { const body = await parseJsonBody(req); const r = await configCrud.createPricingConfig(body as any); return respond(r.status, r.body); }
+        }
+        const pricingItemMatch = path.match(/^\/api\/v1\/config\/llm-pricing\/([^/]+)$/);
+        if (pricingItemMatch) {
+          if (method === "PATCH") { const body = await parseJsonBody(req); const r = await configCrud.updatePricingConfig(pricingItemMatch[1], body as any); return respond(r.status, r.body); }
+          if (method === "DELETE") { const r = await configCrud.deletePricingConfig(pricingItemMatch[1]); return respond(r.status, r.body); }
+        }
+
+        // API Keys CRUD
+        if (path === "/api/v1/config/api-keys") {
+          if (method === "GET") { const r = await configCrud.listApiKeys(); return respond(r.status, r.body); }
+          if (method === "POST") { const body = await parseJsonBody(req); const r = await configCrud.createApiKey(body as any); return respond(r.status, r.body); }
+        }
+        const apiKeyRevokeMatch = path.match(/^\/api\/v1\/config\/api-keys\/([^/]+)\/revoke$/);
+        if (method === "PATCH" && apiKeyRevokeMatch) {
+          const r = await configCrud.revokeApiKey(apiKeyRevokeMatch[1]);
+          return respond(r.status, r.body);
+        }
+        const apiKeyDeleteMatch = path.match(/^\/api\/v1\/config\/api-keys\/([^/]+)$/);
+        if (method === "DELETE" && apiKeyDeleteMatch) {
+          const r = await configCrud.deleteApiKey(apiKeyDeleteMatch[1]);
+          return respond(r.status, r.body);
+        }
+
+        // Branding Config (PUT = update colors/logo_url, POST = upload logo file)
+        if (path === "/api/v1/config/branding") {
+          if (method === "PUT") {
+            const body = await parseJsonBody(req);
+            const r = await configCrud.updateBranding(body as any);
+            return respond(r.status, r.body);
+          }
+        }
+        if (method === "POST" && path === "/api/v1/config/branding/logo") {
+          const chunks: Buffer[] = [];
+          await new Promise<void>((resolve, reject) => {
+            req.on("data", (chunk: Buffer) => chunks.push(chunk));
+            req.on("end", () => resolve());
+            req.on("error", (err: unknown) => reject(err));
+          });
+          const raw = Buffer.concat(chunks);
+          const contentType = (headers["content-type"] as string) ?? "";
+          if (contentType.includes("multipart/form-data")) {
+            const boundary = contentType.split("boundary=")[1];
+            if (!boundary) return respond(422, { message: "missing boundary" });
+            const parts = raw.toString("binary").split(`--${boundary}`);
+            for (const part of parts) {
+              const headerEnd = part.indexOf("\r\n\r\n");
+              if (headerEnd === -1) continue;
+              const partHeaders = part.slice(0, headerEnd);
+              const filenameMatch = partHeaders.match(/filename="([^"]+)"/);
+              if (filenameMatch) {
+                let bodyStr = part.slice(headerEnd + 4);
+                if (bodyStr.endsWith("\r\n")) bodyStr = bodyStr.slice(0, -2);
+                const fileBuffer = Buffer.from(bodyStr, "binary");
+                const r = await configCrud.uploadLogo(fileBuffer, filenameMatch[1]);
+                return respond(r.status, r.body);
+              }
+            }
+            return respond(422, { message: "no file found in upload" });
+          }
+          return respond(422, { message: "expected multipart/form-data" });
+        }
+      }
+
+      // ── User-scoped endpoints (Product Portal, JWT required) ──
+      if (configCrud && method === "GET" && path.startsWith("/api/v1/users/me/")) {
+        const jwt = extractJwt(headers);
+        if (!jwt) return respond(401, { message: "authentication required" });
+
+        if (path === "/api/v1/users/me/epics") {
+          const r = await configCrud.getUserEpics(jwt.sub);
+          return respond(r.status, r.body);
+        }
+        if (path === "/api/v1/users/me/pending-approvals") {
+          const r = await configCrud.getUserPendingApprovals(jwt.sub);
+          return respond(r.status, r.body);
+        }
+        if (path === "/api/v1/users/me/dashboard") {
+          const r = await configCrud.getUserDashboard(jwt.sub);
+          return respond(r.status, r.body);
+        }
+        if (path === "/api/v1/users/me/analytics") {
+          const r = await configCrud.getUserAnalytics(jwt.sub);
+          return respond(r.status, r.body);
         }
       }
 

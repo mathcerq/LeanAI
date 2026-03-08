@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { RoleGuard } from "@/components/layout/RoleGuard";
 import { InitiativeFilters } from "@/components/initiatives/InitiativeFilters";
 import { InitiativesKanban } from "@/components/initiatives/InitiativesKanban";
@@ -15,8 +16,13 @@ import { useFiltersStore } from "@/stores/filters-store";
 
 export default function MyInitiativesPage() {
   const { epicsQuery, createEpicMutation } = useEpics();
+  const searchParams = useSearchParams();
   const [showCreate, setShowCreate] = useState(false);
   const [newInitiativeName, setNewInitiativeName] = useState("");
+
+  useEffect(() => {
+    if (searchParams.get("create") === "1") setShowCreate(true);
+  }, [searchParams]);
 
   const filters = useFiltersStore();
 

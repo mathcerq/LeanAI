@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import { useAuthStore } from "@/store/auth-store";
 import type { LoginResponse } from "@/types/auth";
+import { BrandLogo } from "@/components/BrandLogo";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -42,9 +43,10 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-bg">
       <div className="w-full max-w-md">
         <div className="section-card p-8">
-          <div className="text-center mb-8">
+          <div className="text-center mb-8 flex flex-col items-center gap-3">
+            <BrandLogo maxHeight={48} />
             <h1 className="text-3xl font-semibold text-text">LeanAI</h1>
-            <p className="text-textMuted mt-2">Admin Console</p>
+            <p className="text-textMuted">Admin Console</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">

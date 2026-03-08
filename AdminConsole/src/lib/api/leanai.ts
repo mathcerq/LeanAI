@@ -1,13 +1,26 @@
 import { apiFetch } from "@/lib/api/client";
 
+export type ResourceType = "LLM" | "PUBLIC_API" | "PRIVATE_API" | "WEBHOOK" | "VECTOR_DB" | "OTHER";
+export type AuthType = "NONE" | "API_KEY" | "BASIC" | "BEARER_TOKEN" | "OAUTH2" | "MTLS" | "CUSTOM";
+export type ResourceKind = "API HTTP (Outbound)" | "API HTTP (Inbound)" | "Database" | "Message Queue" | "Storage" | "Other";
+
 export interface RegisteredResource {
   id: string;
   name: string;
-  type: "LLM" | "PUBLIC_API" | "PRIVATE_API" | "WEBHOOK" | "VECTOR_DB" | "OTHER";
+  type: ResourceType;
   baseUrl: string;
-  authType: "NONE" | "API_KEY" | "BASIC" | "BEARER_TOKEN" | "OAUTH2" | "MTLS" | "CUSTOM";
+  authType: AuthType;
+  authConfig?: Record<string, unknown>;
   description?: string;
   status: "ACTIVE" | "INACTIVE" | "DEPRECATED";
+  kind?: string;
+  subtype?: string;
+  httpMethod?: string;
+  llmProvider?: string;
+  llmModel?: string;
+  connectionConfig?: Record<string, unknown>;
+  configuration?: Record<string, unknown>;
+  metadata?: Record<string, unknown>;
   createdAt: string;
 }
 
@@ -106,10 +119,19 @@ export interface HealthStatus {
 
 export interface RegisterResourcePayload {
   name: string;
-  type: RegisteredResource["type"];
+  type: ResourceType;
   base_url: string;
-  auth_type: RegisteredResource["authType"];
+  auth_type: AuthType;
   description?: string;
+  kind?: string;
+  subtype?: string;
+  http_method?: string;
+  llm_provider?: string;
+  llm_model?: string;
+  auth_config?: Record<string, unknown>;
+  connection_config?: Record<string, unknown>;
+  configuration?: Record<string, unknown>;
+  metadata?: Record<string, unknown>;
 }
 
 export interface RegisterServicePayload {
@@ -233,6 +255,44 @@ export interface KnowledgeDocumentRow {
   created_at: string;
 }
 
+  content_text?: string;
+  index_id?: string;
+  chunk_count?: number;
+  error_message?: string;
+  created_at: string;
+}
+
+export interface KnowledgeIndex {
+  id: string;
+  name: string;
+  description: string;
+  embedding_model: string;
+  chunk_size: number;
+  chunk_overlap: number;
+  status: string;
+  doc_count: number;
+  chunk_count: number;
+  created_at: string;
+}
+
+export interface SearchResult {
+  chunk_id: string;
+  document_id: string;
+  document_title: string;
+  chunk_text: string;
+  chunk_order: number;
+  score: number;
+}
+
+export interface IndexingStats {
+  totalIndices: number;
+  totalDocuments: number;
+  indexedDocuments: number;
+  pendingDocuments: number;
+  totalChunks: number;
+  errorDocuments: number;
+}
+
 export interface CollaborationMapRow {
   initiative_id: string;
   initiative_name: string;
@@ -255,6 +315,56 @@ export interface SystemLogRow {
   accessed_at: string;
 }
 
+export interface GroupRow {
+  id: string;
+  name: string;
+  description: string;
+  member_count: number;
+  created_at: string;
+}
+
+export interface GroupMember {
+  id: string;
+  name: string;
+  email: string;
+  status: string;
+}
+
+export interface SessionRow {
+  id: string;
+  user_id: string;
+  user_name: string;
+  user_email: string;
+  ip_address: string;
+  user_agent: string;
+  status: "ACTIVE" | "REVOKED" | "EXPIRED";
+  created_at: string;
+  last_activity: string;
+  expires_at: string;
+  revoked_at: string | null;
+}
+
+export interface ApiKeyRow {
+  id: string;
+  name: string;
+  key_prefix: string;
+  role_name: string | null;
+  status: string;
+  expires_at: string | null;
+  created_at: string;
+}
+
+export interface ApiKeyCreated extends ApiKeyRow {
+  key: string;
+}
+
+export interface ServiceHealthItem {
+  name: string;
+  status: "UP" | "DOWN" | "DEGRADED";
+  latencyMs: number;
+  details: Record<string, unknown>;
+}
+
 export interface SystemMetrics {
   totals: {
     epics: number;
@@ -266,6 +376,45 @@ export interface SystemMetrics {
     taxonomyItems: number;
   };
   epicsByStage: { stage: string; count: number }[];
+}
+
+export interface TokenUsageSummary {
+  period_days: number;
+  totals: {
+    total_calls: number;
+    total_prompt: number;
+    total_completion: number;
+    total_tokens: number;
+    total_cost: number;
+  };
+  by_feature: Array<{ feature: string; calls: number; prompt_tokens: number; completion_tokens: number; total_tokens: number; cost_usd: number }>;
+  by_model: Array<{ model: string; calls: number; prompt_tokens: number; completion_tokens: number; total_tokens: number; cost_usd: number }>;
+  by_day: Array<{ date: string; calls: number; total_tokens: number; cost_usd: number }>;
+}
+
+export interface TokenUsageLog {
+  id: string;
+  feature: string;
+  model: string;
+  provider: string;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  cost_usd: number;
+  epic_id: string | null;
+  document_id: string | null;
+  created_at: string;
+}
+
+export interface LlmPricingRow {
+  id: string;
+  model_name: string;
+  provider: string;
+  input_cost_per_1k: number;
+  output_cost_per_1k: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
 export const leanAiApi = {
@@ -310,12 +459,22 @@ export const leanAiApi = {
     }),
 
   listInitiatives: () => apiFetch<Initiative[]>("/api/v1/initiative-board"),
+  updateInitiative: (id: string, payload: { name?: string; status?: string }) =>
+    apiFetch<any>(`/api/v1/initiatives/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  deleteInitiative: (id: string) =>
+    apiFetch<any>(`/api/v1/initiatives/${id}`, { method: "DELETE" }),
+  removeParticipation: (initiativeId: string, teamId: string) =>
+    apiFetch<any>(`/api/v1/initiatives/${initiativeId}/teams/${teamId}`, { method: "DELETE" }),
   listTeams: () => apiFetch<Team[]>("/api/v1/teams"),
   createTeam: (payload: RegisterTeamPayload) =>
     apiFetch<Team>("/api/v1/teams", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  updateTeam: (id: string, payload: { name?: string; department?: string }) =>
+    apiFetch<any>(`/api/v1/teams/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  deleteTeam: (id: string) =>
+    apiFetch<any>(`/api/v1/teams/${id}`, { method: "DELETE" }),
   listKnowledgeItems: () => apiFetch<KnowledgeItem[]>("/api/v1/knowledge-items"),
   createKnowledgeItem: (payload: CreateKnowledgeItemPayload) =>
     apiFetch<KnowledgeItem>("/api/v1/knowledge-items", {
@@ -332,41 +491,239 @@ export const leanAiApi = {
   listTaxonomy: (type: string) => apiFetch<TaxonomyItem[]>(`/api/v1/config/taxonomy/${type}`),
   createTaxonomy: (type: string, payload: { name: string; description?: string; parent_id?: string }) =>
     apiFetch<TaxonomyItem>(`/api/v1/config/taxonomy/${type}`, { method: "POST", body: JSON.stringify(payload) }),
+  updateTaxonomy: (type: string, id: string, payload: { name?: string; description?: string }) =>
+    apiFetch<any>(`/api/v1/config/taxonomy/${type}/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   deleteTaxonomy: (type: string, id: string) =>
     apiFetch<{ message: string }>(`/api/v1/config/taxonomy/${type}/${id}`, { method: "DELETE" }),
 
   listSkills: () => apiFetch<SkillRow[]>("/api/v1/config/skills"),
   createSkill: (payload: { name: string; type?: string; description?: string; input_schema?: unknown; output_schema?: unknown; policies?: unknown }) =>
     apiFetch<SkillRow>("/api/v1/config/skills", { method: "POST", body: JSON.stringify(payload) }),
+  updateSkill: (id: string, payload: { name?: string; type?: string; description?: string }) =>
+    apiFetch<any>(`/api/v1/config/skills/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   deleteSkill: (id: string) => apiFetch<{ message: string }>(`/api/v1/config/skills/${id}`, { method: "DELETE" }),
 
   listSkillTypes: () => apiFetch<SkillTypeRow[]>("/api/v1/config/skill-types"),
   createSkillType: (payload: { name: string; description?: string }) =>
     apiFetch<SkillTypeRow>("/api/v1/config/skill-types", { method: "POST", body: JSON.stringify(payload) }),
+  updateSkillType: (id: string, payload: { name?: string; description?: string }) =>
+    apiFetch<any>(`/api/v1/config/skill-types/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
 
   listCapabilities: () => apiFetch<CapabilityRow[]>("/api/v1/config/capabilities"),
   createCapability: (payload: { name: string; description?: string; input_schema?: unknown; output_schema?: unknown }) =>
     apiFetch<CapabilityRow>("/api/v1/config/capabilities", { method: "POST", body: JSON.stringify(payload) }),
+  updateCapability: (id: string, payload: { name?: string; description?: string }) =>
+    apiFetch<any>(`/api/v1/config/capabilities/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
 
   listWorkflowTransitions: () => apiFetch<WorkflowTransitionRow[]>("/api/v1/config/workflow-transitions"),
   createWorkflowTransition: (payload: { from_stage: string; to_stage: string; condition?: string; auto?: boolean }) =>
     apiFetch<WorkflowTransitionRow>("/api/v1/config/workflow-transitions", { method: "POST", body: JSON.stringify(payload) }),
+  updateWorkflowTransition: (id: string, payload: { from_stage?: string; to_stage?: string; condition?: string }) =>
+    apiFetch<any>(`/api/v1/config/workflow-transitions/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
 
   listWorkflowStageArtifacts: () => apiFetch<WorkflowStageArtifactRow[]>("/api/v1/config/workflow-stage-artifacts"),
   createWorkflowStageArtifact: (payload: { stage: string; artifact_type: string; required?: boolean; description?: string }) =>
     apiFetch<WorkflowStageArtifactRow>("/api/v1/config/workflow-stage-artifacts", { method: "POST", body: JSON.stringify(payload) }),
+  updateWorkflowStageArtifact: (id: string, payload: { artifact_type?: string; description?: string; required?: boolean }) =>
+    apiFetch<any>(`/api/v1/config/workflow-stage-artifacts/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
 
   listComplianceRules: () => apiFetch<ComplianceRuleRow[]>("/api/v1/config/compliance-rules"),
   createComplianceRule: (payload: { name: string; description?: string; severity?: string; enabled?: boolean }) =>
     apiFetch<ComplianceRuleRow>("/api/v1/config/compliance-rules", { method: "POST", body: JSON.stringify(payload) }),
+  updateComplianceRule: (id: string, payload: { name?: string; description?: string; severity?: string }) =>
+    apiFetch<any>(`/api/v1/config/compliance-rules/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   toggleComplianceRule: (id: string, enabled: boolean) =>
     apiFetch<{ message: string }>(`/api/v1/config/compliance-rules/${id}/toggle`, { method: "PATCH", body: JSON.stringify({ enabled }) }),
 
   listKnowledgeDocuments: () => apiFetch<KnowledgeDocumentRow[]>("/api/v1/config/knowledge-documents"),
   createKnowledgeDocument: (payload: { title: string; source?: string; file_size?: number }) =>
     apiFetch<KnowledgeDocumentRow>("/api/v1/config/knowledge-documents", { method: "POST", body: JSON.stringify(payload) }),
+  createKnowledgeDocument: (payload: { title: string; source?: string; file_size?: number; content_text?: string; index_id?: string }) =>
+    apiFetch<KnowledgeDocumentRow>("/api/v1/config/knowledge-documents", { method: "POST", body: JSON.stringify(payload) }),
+  updateKnowledgeDocument: (id: string, payload: { title?: string; source?: string; status?: string }) =>
+    apiFetch<any>(`/api/v1/config/knowledge-documents/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  uploadDocumentContent: (id: string, payload: { content_text: string; index_id?: string }) =>
+    apiFetch<any>(`/api/v1/config/knowledge-documents/${id}/content`, { method: "PUT", body: JSON.stringify(payload) }),
+  indexDocument: (id: string, indexId: string) =>
+    apiFetch<any>(`/api/v1/config/knowledge-documents/${id}/index`, { method: "POST", body: JSON.stringify({ index_id: indexId }) }),
+
+  // Knowledge Indices
+  listKnowledgeIndices: () => apiFetch<KnowledgeIndex[]>("/api/v1/config/knowledge-indices"),
+  createKnowledgeIndex: (payload: { name: string; description?: string; chunk_size?: number; chunk_overlap?: number }) =>
+    apiFetch<KnowledgeIndex>("/api/v1/config/knowledge-indices", { method: "POST", body: JSON.stringify(payload) }),
+  deleteKnowledgeIndex: (id: string) =>
+    apiFetch<any>(`/api/v1/config/knowledge-indices/${id}`, { method: "DELETE" }),
+
+  // Semantic Search
+  searchKnowledge: (query: string, indexId?: string, topK?: number) =>
+    apiFetch<SearchResult[]>("/api/v1/config/knowledge-search", {
+      method: "POST",
+      body: JSON.stringify({ query, index_id: indexId, top_k: topK }),
+    }),
+
+  // Indexing Stats
+  getIndexingStats: () => apiFetch<IndexingStats>("/api/v1/config/knowledge-stats"),
+
+  updateKnowledgeItem: (id: string, payload: { title?: string; content?: string; source?: string }) =>
+    apiFetch<any>(`/api/v1/knowledge-items/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
 
   getCollaborationMap: () => apiFetch<CollaborationMapRow[]>("/api/v1/config/collaboration-map"),
   getSystemLogs: () => apiFetch<SystemLogRow[]>("/api/v1/config/system-logs"),
   getSystemMetrics: () => apiFetch<SystemMetrics>("/api/v1/config/system-metrics"),
+  getServiceHealth: () => apiFetch<ServiceHealthItem[]>("/api/v1/config/service-health"),
+
+  // --- Identity CRUD ---
+
+  listUsers: () => apiFetch<any[]>("/api/v1/identity/users"),
+  createUser: (payload: { name: string; email: string; password: string; role?: string }) =>
+    apiFetch<any>("/api/v1/identity/users", { method: "POST", body: JSON.stringify(payload) }),
+  updateUser: (id: string, payload: { name?: string; email?: string; status?: string }) =>
+    apiFetch<any>(`/api/v1/identity/users/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  deleteUser: (id: string) =>
+    apiFetch<any>(`/api/v1/identity/users/${id}`, { method: "DELETE" }),
+
+  listRoles: () => apiFetch<any[]>("/api/v1/identity/roles"),
+  createRole: (payload: { name: string; permissions: string[] }) =>
+    apiFetch<any>("/api/v1/identity/roles", { method: "POST", body: JSON.stringify(payload) }),
+  deleteRole: (id: string) =>
+    apiFetch<any>(`/api/v1/identity/roles/${id}`, { method: "DELETE" }),
+
+  assignUserRole: (userId: string, roleName: string) =>
+    apiFetch<any>(`/api/v1/identity/users/${userId}/roles`, { method: "POST", body: JSON.stringify({ role_name: roleName }) }),
+  removeUserRole: (userId: string, roleName: string) =>
+    apiFetch<any>(`/api/v1/identity/users/${userId}/roles`, { method: "DELETE", body: JSON.stringify({ role_name: roleName }) }),
+
+  // --- Groups ---
+
+  listGroups: () => apiFetch<GroupRow[]>("/api/v1/config/groups"),
+  createGroup: (payload: { name: string; description?: string }) =>
+    apiFetch<GroupRow>("/api/v1/config/groups", { method: "POST", body: JSON.stringify(payload) }),
+  deleteGroup: (id: string) =>
+    apiFetch<any>(`/api/v1/config/groups/${id}`, { method: "DELETE" }),
+  listGroupMembers: (groupId: string) =>
+    apiFetch<GroupMember[]>(`/api/v1/config/groups/${groupId}/members`),
+  addGroupMember: (groupId: string, userId: string) =>
+    apiFetch<any>(`/api/v1/config/groups/${groupId}/members`, { method: "POST", body: JSON.stringify({ user_id: userId }) }),
+  removeGroupMember: (groupId: string, userId: string) =>
+    apiFetch<any>(`/api/v1/config/groups/${groupId}/members/${userId}`, { method: "DELETE" }),
+
+  // --- Sessions ---
+
+  listSessions: () => apiFetch<SessionRow[]>("/api/v1/config/sessions"),
+  revokeSession: (id: string) =>
+    apiFetch<any>(`/api/v1/config/sessions/${id}/revoke`, { method: "POST" }),
+  revokeAllUserSessions: (userId: string) =>
+    apiFetch<any>(`/api/v1/config/sessions/users/${userId}/revoke-all`, { method: "POST" }),
+
+  // --- API Keys ---
+
+  listApiKeys: () => apiFetch<ApiKeyRow[]>("/api/v1/config/api-keys"),
+  createApiKey: (payload: { name: string; role_name?: string; expires_at?: string }) =>
+    apiFetch<ApiKeyCreated>("/api/v1/config/api-keys", { method: "POST", body: JSON.stringify(payload) }),
+  revokeApiKey: (id: string) =>
+    apiFetch<any>(`/api/v1/config/api-keys/${id}/revoke`, { method: "PATCH" }),
+  deleteApiKey: (id: string) =>
+    apiFetch<any>(`/api/v1/config/api-keys/${id}`, { method: "DELETE" }),
+
+  // --- Governance extras ---
+
+  deleteGatePolicy: (id: string) =>
+    apiFetch<any>(`/api/v1/governance/gate-policies/${id}`, { method: "DELETE" }),
+
+  // --- Resource Registry extras ---
+
+  updateResource: (id: string, payload: Partial<Omit<RegisterResourcePayload, "name"> & { name: string; status: string }>) =>
+    apiFetch<any>(`/api/v1/resource-registry/resources/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  deleteResource: (id: string) =>
+    apiFetch<any>(`/api/v1/resource-registry/resources/${id}`, { method: "DELETE" }),
+  updateService: (id: string, payload: { name?: string; description?: string; owner_team?: string }) =>
+    apiFetch<any>(`/api/v1/resource-registry/services/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  deleteService: (id: string) =>
+    apiFetch<any>(`/api/v1/resource-registry/services/${id}`, { method: "DELETE" }),
+  deleteMapping: (id: string) =>
+    apiFetch<any>(`/api/v1/resource-registry/mappings/${id}`, { method: "DELETE" }),
+
+  // --- Config extras (delete) ---
+
+  deleteCapability: (id: string) =>
+    apiFetch<any>(`/api/v1/config/capabilities/${id}`, { method: "DELETE" }),
+  deleteSkillType: (id: string) =>
+    apiFetch<any>(`/api/v1/config/skill-types/${id}`, { method: "DELETE" }),
+  deleteWorkflowTransition: (id: string) =>
+    apiFetch<any>(`/api/v1/config/workflow-transitions/${id}`, { method: "DELETE" }),
+  deleteWorkflowStageArtifact: (id: string) =>
+    apiFetch<any>(`/api/v1/config/workflow-stage-artifacts/${id}`, { method: "DELETE" }),
+  deleteComplianceRule: (id: string) =>
+    apiFetch<any>(`/api/v1/config/compliance-rules/${id}`, { method: "DELETE" }),
+  deleteKnowledgeDocument: (id: string) =>
+    apiFetch<any>(`/api/v1/config/knowledge-documents/${id}`, { method: "DELETE" }),
+
+  // --- Agent Chat ---
+
+  agentChat: (message: string, conversationId?: string, history?: Array<{ role: "user" | "assistant"; content: string }>) =>
+    apiFetch<{ message: string; conversation_id: string; tool_calls_made: string[] }>(
+      "/api/v1/agent/chat",
+      { method: "POST", body: JSON.stringify({ message, conversation_id: conversationId, history }) },
+    ),
+
+  // --- Token Usage ---
+
+  getTokenUsageSummary: (params?: { days?: number; feature?: string; model?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.days) query.set("days", String(params.days));
+    if (params?.feature) query.set("feature", params.feature);
+    if (params?.model) query.set("model", params.model);
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return apiFetch<TokenUsageSummary>(`/api/v1/config/token-usage/summary${suffix}`);
+  },
+  listTokenUsageLogs: (params?: { limit?: number; feature?: string; model?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.limit) query.set("limit", String(params.limit));
+    if (params?.feature) query.set("feature", params.feature);
+    if (params?.model) query.set("model", params.model);
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    return apiFetch<TokenUsageLog[]>(`/api/v1/config/token-usage/logs${suffix}`);
+  },
+
+  // --- LLM Pricing Config ---
+
+  listLlmPricing: () => apiFetch<LlmPricingRow[]>("/api/v1/config/llm-pricing"),
+  createLlmPricing: (payload: { model_name: string; provider?: string; input_cost_per_1k: number; output_cost_per_1k: number }) =>
+    apiFetch<LlmPricingRow>("/api/v1/config/llm-pricing", { method: "POST", body: JSON.stringify(payload) }),
+  updateLlmPricing: (id: string, payload: { model_name?: string; provider?: string; input_cost_per_1k?: number; output_cost_per_1k?: number; is_active?: boolean }) =>
+    apiFetch<any>(`/api/v1/config/llm-pricing/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  deleteLlmPricing: (id: string) =>
+    apiFetch<any>(`/api/v1/config/llm-pricing/${id}`, { method: "DELETE" }),
+
+  // --- Branding ---
+
+  getBranding: () =>
+    apiFetch<{ logo_url: string; logo_url_dark: string; logo_url_light: string; btn_gradient_start: string; btn_gradient_end: string; border_color: string; updated_at: string }>("/api/v1/config/branding"),
+  updateBranding: (payload: { logo_url?: string; btn_gradient_start?: string; btn_gradient_end?: string; border_color?: string }) =>
+    apiFetch<{ logo_url: string; btn_gradient_start: string; btn_gradient_end: string; border_color: string }>("/api/v1/config/branding", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  uploadLogo: async (file: File): Promise<{ logo_url: string; logo_url_dark: string; logo_url_light: string }> => {
+    const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3000";
+    const formData = new FormData();
+    formData.append("file", file);
+    const headers: Record<string, string> = {};
+    if (typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem("leanai-admin-auth");
+        if (raw) {
+          const token = JSON.parse(raw)?.state?.token;
+          if (token) headers["authorization"] = `Bearer ${token}`;
+        }
+      } catch {}
+    }
+    const res = await fetch(`${API_BASE_URL}/api/v1/config/branding/logo`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+    if (!res.ok) throw new Error("Upload failed");
+    return res.json();
+  },
 };

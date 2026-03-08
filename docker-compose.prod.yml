@@ -71,6 +71,8 @@ services:
       VECTOR_ENABLED: ${VECTOR_ENABLED:-false}
       VECTOR_UPSERT_URL: ${VECTOR_UPSERT_URL:-}
       VECTOR_API_KEY: ${VECTOR_API_KEY:-}
+    volumes:
+      - api_uploads:/app/public/uploads
     ports:
       - "4010:3000"
     healthcheck:
@@ -101,3 +103,4 @@ services:
 
 volumes:
   postgres_data:
+  api_uploads:

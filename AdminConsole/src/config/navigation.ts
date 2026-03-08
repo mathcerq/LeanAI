@@ -29,12 +29,15 @@ export const navSections: NavSection[] = [
     items: [
       { label: "Gate Policies", path: "/governance/gate-policies" },
       { label: "PRiSM Policies", path: "/governance/prism-policies" },
+      { label: "Token Usage", path: "/governance/token-usage" },
+      { label: "LLM Pricing", path: "/governance/llm-pricing" },
       { label: "Compliance Rules", path: "/governance/compliance-rules" },
     ],
   },
   {
     label: "AI Platform",
     items: [
+      { label: "Agent Chat", path: "/ai/agent" },
       { label: "Resources", path: "/ai/resources" },
       { label: "Services", path: "/ai/services" },
       { label: "Resource Mapping", path: "/ai/resource-mapping" },
@@ -48,8 +51,10 @@ export const navSections: NavSection[] = [
     items: [
       { label: "Knowledge Base", path: "/knowledge/items" },
       { label: "Documents", path: "/knowledge/documents" },
+      { label: "Indices", path: "/knowledge/indices" },
+      { label: "Busca Semantica", path: "/knowledge/search" },
+      { label: "Pipeline Status", path: "/knowledge/embeddings" },
       { label: "Graph", path: "/knowledge/graph" },
-      { label: "Embeddings", path: "/knowledge/embeddings" },
     ],
   },
   {
@@ -79,6 +84,12 @@ export const navSections: NavSection[] = [
       { label: "Initiative Board", path: "/initiatives/board" },
       { label: "Teams", path: "/initiatives/teams" },
       { label: "Collaboration Map", path: "/initiatives/collaboration-map" },
+    ],
+  },
+  {
+    label: "Settings",
+    items: [
+      { label: "Branding", path: "/settings/branding" },
     ],
   },
   {

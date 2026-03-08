@@ -5,6 +5,7 @@ import {
 } from "../../adapters/database/postgres/PostgresUserRepositories";
 import { AuthHttpHandlers } from "../../adapters/http/AuthHandlers";
 import { IdentityHttpHandlers } from "../../adapters/http/IdentityHandlers";
+import { ConfigCrudHandlers } from "../../adapters/http/ConfigCrudHandlers";
 import {
   PostgresAiAssessmentRepository,
   PostgresAiFeedbackRepository,
@@ -77,7 +78,7 @@ export const buildAppPostgres = (databaseUrl: string, jwtSecret?: string) => {
   const rolesRepo = new PostgresRoleRepository(db);
   const userRolesRepo = new PostgresUserRoleRepository(db);
 
-  const integrations = createSystemIntegrations();
+  const integrations = createSystemIntegrations(db);
   const ai = integrations.ai;
   const events = integrations.events;
   const jira = integrations.jira;
@@ -189,6 +190,7 @@ export const buildAppPostgres = (databaseUrl: string, jwtSecret?: string) => {
     ids,
     clock,
     jwtSecret: secret,
+    db,
   });
 
   const identityHttp = new IdentityHttpHandlers({
@@ -261,5 +263,6 @@ export const buildAppPostgres = (databaseUrl: string, jwtSecret?: string) => {
     http,
     authHttp,
     identityHttp,
+    configCrud: new ConfigCrudHandlers(db),
   };
 };

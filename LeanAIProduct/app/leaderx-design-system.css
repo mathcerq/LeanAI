@@ -588,3 +588,11 @@ pre.code-block {
 /* ===== LIVE DOT ===== */
 @keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:0.4} } /* 0.4 — mais legível em dots pequenos */
 .live-dot { width: 8px; height: 8px; background: #22c55e; border-radius: 50%; animation: pulse-dot 2s infinite; display: inline-block; }
+
+/* ===== BRAND OVERRIDES (applied at runtime by BrandingProvider) ===== */
+.btn-primary { background: var(--brand-btn-bg, var(--lx-gold)) !important; box-shadow: var(--brand-btn-shadow, var(--sh-gold)) !important; }
+.btn-primary:hover { background: var(--brand-btn-bg-hover, var(--lx-gold-light)) !important; }
+.section-card { border-color: var(--brand-border, var(--dk-border)); }
+.preview-card { border-color: var(--brand-border, var(--dk-border)); }
+.preview-card:hover { border-color: var(--brand-border-dim, var(--lx-gold-border)); }
+.kpi-card { border-color: var(--brand-border, var(--dk-border)); }

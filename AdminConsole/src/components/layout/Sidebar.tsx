@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { navSections } from "@/config/navigation";
 import { canAccessRoute } from "@/lib/rbac";
 import { useAuthStore } from "@/store/auth-store";
+import { BrandLogo } from "@/components/BrandLogo";
 
 interface SidebarProps {
   open: boolean;
@@ -18,7 +19,7 @@ export const Sidebar = ({ open, onNavigate }: SidebarProps) => {
   return (
     <aside className={`doc-sidebar ${open ? "open" : ""}`}>
       <div className="sb-logo">
-        <div className="sb-logo-mark">L</div>
+        <BrandLogo maxHeight={32} />
         <div className="leading-tight">
           <p className="text-sm font-semibold text-textMain">LeanAI</p>
           <p className="text-[11px] text-textMuted">Admin Console</p>

@@ -2,6 +2,8 @@ import { startNodeHttpServer } from "../../adapters/http/NodeHttpServerAdapter";
 import { buildApp } from "./buildApp";
 import { loadAuthConfigFromEnv } from "./AuthConfig";
 import { buildAppPostgres } from "./buildAppPostgres";
+import { McpServer } from "../../adapters/mcp/McpServer";
+import { WorkerEngine } from "../worker/WorkerEngine";
 
 const storage = (process.env.APP_STORAGE ?? "memory").toLowerCase();
 if (storage === "postgres" && !process.env.DATABASE_URL) {
@@ -23,6 +25,8 @@ if (auth.enabled && Object.keys(auth.keys).length === 0) {
   throw new Error("AUTH_ENABLED=true requires AUTH_API_KEYS (format: key:ROLE,key2:ROLE)");
 }
 
+let worker: WorkerEngine | undefined;
+
 const server = startNodeHttpServer(app.http, {
   port,
   auth,
@@ -30,9 +34,31 @@ const server = startNodeHttpServer(app.http, {
   jwtSecret,
   authHandlers: "authHttp" in app ? (app as any).authHttp : undefined,
   identityHandlers: "identityHttp" in app ? (app as any).identityHttp : undefined,
+  configCrud: "configCrud" in app ? (app as any).configCrud : undefined,
 });
 
+// Start MCP Server
+if ("db" in app) {
+  const mcpPort = Number(process.env.MCP_PORT ?? port + 1);
+  const mcp = new McpServer((app as any).db);
+  mcp.start(mcpPort);
+}
+
+// Start Worker Engine
+if ("db" in app) {
+  worker = new WorkerEngine((app as any).db, {
+    pollIntervalMs: Number(process.env.WORKER_POLL_MS ?? 5000),
+    scheduledIntervalMs: Number(process.env.WORKER_SCHEDULED_MS ?? 60000),
+  });
+  // Wire worker to configCrud for health checks and job enqueue
+  if ("configCrud" in app) {
+    (app as any).configCrud.worker = worker;
+  }
+  worker.start();
+}
+
 const shutdown = async () => {
+  if (worker) worker.stop();
   server.close();
   if ("db" in app) {
     await app.db.close();

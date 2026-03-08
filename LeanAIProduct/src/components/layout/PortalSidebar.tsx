@@ -1,27 +1,42 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { portalNavigation } from "@/components/layout/portal-navigation";
 import { canAccessRoute } from "@/lib/rbac/roles";
 import { usePortalStore } from "@/stores/portal-store";
+import { BrandLogo } from "@/components/BrandLogo";
 
 export const PortalSidebar = () => {
   const pathname = usePathname();
+  const router = useRouter();
   const role = usePortalStore((s) => s.role);
   const sidebarOpen = usePortalStore((s) => s.sidebarOpen);
   const setSidebarOpen = usePortalStore((s) => s.setSidebarOpen);
   const setSelectedNav = usePortalStore((s) => s.setSelectedNav);
 
+  const [isDark, setIsDark] = useState(true);
+
+  useEffect(() => {
+    const saved = localStorage.getItem("leanai-theme");
+    const dark = saved ? saved === "dark" : document.documentElement.classList.contains("dark");
+    setIsDark(dark);
+    document.documentElement.classList.toggle("dark", dark);
+  }, []);
+
+  const toggleTheme = () => {
+    const next = !isDark;
+    setIsDark(next);
+    document.documentElement.classList.toggle("dark", next);
+    localStorage.setItem("leanai-theme", next ? "dark" : "light");
+  };
+
   return (
     <aside className={`portal-sidebar ${sidebarOpen ? "open" : ""}`}>
-      <div className="h-[66px] border-b border-border px-5 flex items-center justify-between">
-        <div>
-          <p className="text-sm font-semibold">LeanAI Product</p>
-          <p className="text-xs text-textMuted">User Portal</p>
-        </div>
-        <span className="badge badge-gold">{role.replaceAll("_", " ")}</span>
-      </div>
+      <Link href="/dashboard" className="flex items-center h-[66px] border-b border-border px-5">
+        <BrandLogo maxHeight={32} />
+      </Link>
 
       <nav className="p-3 space-y-2">
         {portalNavigation
@@ -49,8 +64,11 @@ export const PortalSidebar = () => {
       </nav>
 
       <div className="mt-auto p-4 border-t border-border space-y-2">
-        <button className="btn btn-ghost w-full justify-center">AI Advisor</button>
-        <button className="btn btn-primary w-full justify-center">Create Initiative</button>
+        <button className="btn btn-ghost w-full justify-center" onClick={toggleTheme}>
+          {isDark ? "Light Mode" : "Dark Mode"}
+        </button>
+        <button className="btn btn-ghost w-full justify-center" onClick={() => { setSidebarOpen(false); setSelectedNav("/ai-advisor"); router.push("/ai-advisor"); }}>AI Advisor</button>
+        <button className="btn btn-primary w-full justify-center" onClick={() => { setSidebarOpen(false); setSelectedNav("/my-initiatives"); router.push("/my-initiatives?create=1"); }}>Create Initiative</button>
       </div>
     </aside>
   );

@@ -62,11 +62,29 @@ const specs: Record<string, RouteSpec> = {
     endpoints: ["GET /api/v1/resource-registry/access-logs"],
     components: ["PrismAccessMonitor", "PolicyMatrix"],
   },
+  "/governance/token-usage": {
+    title: "Token Usage",
+    module: "Governance",
+    endpoints: ["GET /api/v1/config/token-usage/summary", "GET /api/v1/config/token-usage/logs"],
+    components: ["TokenUsageSummary", "UsageByFeature", "UsageByModel", "DailyUsageChart", "UsageLogs"],
+  },
+  "/governance/llm-pricing": {
+    title: "LLM Pricing",
+    module: "Governance",
+    endpoints: ["GET /api/v1/config/llm-pricing", "POST /api/v1/config/llm-pricing", "PATCH /api/v1/config/llm-pricing/{id}", "DELETE /api/v1/config/llm-pricing/{id}"],
+    components: ["PricingTable", "PricingEditor"],
+  },
   "/governance/compliance-rules": {
     title: "Compliance Rules",
     module: "Governance",
     endpoints: ["GET /compliance-rules", "POST /compliance-rules"],
     components: ["RulesTable", "RuleEditor"],
+  },
+  "/ai/agent": {
+    title: "Agent Chat",
+    module: "AI Platform",
+    endpoints: ["POST /api/v1/agent/chat"],
+    components: ["AgentChat", "ToolCallsDisplay", "McpServerInfo"],
   },
   "/ai/resources": {
     title: "Resources",
@@ -118,8 +136,20 @@ const specs: Record<string, RouteSpec> = {
   "/knowledge/documents": {
     title: "Documents",
     module: "Knowledge",
-    endpoints: ["POST /knowledge/documents"],
-    components: ["UploadDocument", "DocumentList"],
+    endpoints: ["GET /api/v1/config/knowledge-documents", "POST /api/v1/config/knowledge-documents", "PUT /api/v1/config/knowledge-documents/{id}/content", "POST /api/v1/config/knowledge-documents/{id}/index"],
+    components: ["UploadDocument", "DocumentList", "IndexingPipeline"],
+  },
+  "/knowledge/indices": {
+    title: "Indices",
+    module: "Knowledge",
+    endpoints: ["GET /api/v1/config/knowledge-indices", "POST /api/v1/config/knowledge-indices", "DELETE /api/v1/config/knowledge-indices/{id}"],
+    components: ["IndexTable", "IndexCreator"],
+  },
+  "/knowledge/search": {
+    title: "Busca Semantica",
+    module: "Knowledge",
+    endpoints: ["POST /api/v1/config/knowledge-search"],
+    components: ["SemanticSearch", "SearchResults"],
   },
   "/knowledge/graph": {
     title: "Graph",
@@ -128,10 +158,10 @@ const specs: Record<string, RouteSpec> = {
     components: ["GraphVisualization"],
   },
   "/knowledge/embeddings": {
-    title: "Embeddings",
+    title: "Pipeline Status",
     module: "Knowledge",
-    endpoints: ["GET /knowledge/embeddings", "POST /knowledge/embeddings/reindex"],
-    components: ["EmbeddingStatusTable", "ReindexAction"],
+    endpoints: ["GET /api/v1/config/knowledge-stats"],
+    components: ["IndexingDashboard", "IndexStats", "DocumentStatus"],
   },
   "/workflow/stages": {
     title: "Journey Stages",
@@ -216,6 +246,12 @@ const specs: Record<string, RouteSpec> = {
     module: "Initiatives",
     endpoints: ["GET /api/v1/initiative-board/collaboration-map"],
     components: ["CollaborationMap"],
+  },
+  "/settings/branding": {
+    title: "Branding",
+    module: "Settings",
+    endpoints: ["GET /api/v1/config/branding", "PUT /api/v1/config/branding", "POST /api/v1/config/branding/logo"],
+    components: ["BrandingSettings"],
   },
   "/system/logs": {
     title: "Logs",

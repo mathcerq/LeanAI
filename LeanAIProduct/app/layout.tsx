@@ -12,9 +12,14 @@ export const metadata: Metadata = {
   description: "Jira-style workspace for product initiative governance",
 };
 
+const themeScript = `(function(){try{var t=localStorage.getItem("leanai-theme");if(t==="light")document.documentElement.classList.remove("dark");} catch(e){}})()`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark">
+    <html lang="en" className="dark" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body className={`${dmSans.variable} ${dmMono.variable} ${playfair.variable}`}>
         <AppProviders>{children}</AppProviders>
       </body>
