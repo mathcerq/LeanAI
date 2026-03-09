@@ -2,7 +2,7 @@ name: Frontend CD
 
 on:
   push:
-    branches: ["main", "master", "frontend/mvp-ui"]
+    branches: ["main", "master", "frontend/mvp-ui", "frontend/leanai-product-portal"]
     tags:
       - "frontend-v*"
     paths:
