@@ -27,11 +27,27 @@ function resolveUrl(url: string): string {
   return url.startsWith("http") ? url : API_BASE_URL + url;
 }
 
+function lightenHex(hex: string, amount: number): string {
+  const h = hex.replace("#", "");
+  const r = Math.min(255, parseInt(h.substring(0, 2), 16) + amount);
+  const g = Math.min(255, parseInt(h.substring(2, 4), 16) + amount);
+  const b = Math.min(255, parseInt(h.substring(4, 6), 16) + amount);
+  return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
+}
+
 function applyBranding(cfg: BrandingConfig) {
   const root = document.documentElement;
   const s = cfg.btn_gradient_start;
   const e = cfg.btn_gradient_end;
   const isGradient = s !== e;
+
+  // Primary accent color (uses gradient start as the main accent)
+  root.style.setProperty("--brand-accent", s);
+  root.style.setProperty("--brand-accent-light", lightenHex(s, 40));
+  root.style.setProperty("--brand-accent-dim", hexToRgba(s, 0.10));
+  root.style.setProperty("--brand-accent-glow", hexToRgba(s, 0.25));
+  root.style.setProperty("--brand-accent-border", hexToRgba(s, 0.32));
+  root.style.setProperty("--brand-accent-shadow", `0 8px 24px -4px ${hexToRgba(s, 0.30)}`);
 
   // Button gradient
   root.style.setProperty("--brand-btn-bg", isGradient ? `linear-gradient(135deg, ${s}, ${e})` : s);
@@ -45,11 +61,8 @@ function applyBranding(cfg: BrandingConfig) {
   root.style.setProperty("--brand-border", cfg.border_color);
   root.style.setProperty("--brand-border-dim", hexToRgba(cfg.border_color, 0.32));
 
-  // Logo - pick version based on color scheme
-  const isDark = window.matchMedia("(prefers-color-scheme: dark)").matches
-    || root.classList.contains("dark")
-    || root.getAttribute("data-theme") === "dark"
-    || true; // Both apps currently use dark mode
+  // Logo - pick version based on actual theme class (toggled by UI)
+  const isDark = root.classList.contains("dark");
 
   const darkLogo = resolveUrl(cfg.logo_url_dark || cfg.logo_url);
   const lightLogo = resolveUrl(cfg.logo_url_light || cfg.logo_url);

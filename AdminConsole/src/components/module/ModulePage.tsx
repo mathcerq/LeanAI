@@ -12,12 +12,10 @@ export const ModulePage = ({ path }: { path: string }) => {
       <header className="doc-hero !py-10 !mb-0">
         <p className="doc-hero-label !mb-3">{spec.module}</p>
         <h1 className="route-title text-4xl !mb-3">{spec.title}</h1>
-        <p className="doc-hero-sub !mb-5">Baseline scaffold gerado a partir do PRD do Admin Console.</p>
         <div className="flex items-center gap-3 flex-wrap">
           <button className="btn btn-primary">Create</button>
           <button className="btn btn-ghost">Export</button>
           <HowItWorksButton path={path} />
-          <span className="badge badge-gold">MVP</span>
         </div>
       </header>
 

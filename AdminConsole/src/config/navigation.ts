@@ -44,6 +44,8 @@ export const navSections: NavSection[] = [
       { label: "Skills", path: "/ai/skills" },
       { label: "Skill Types", path: "/ai/skill-types" },
       { label: "Capabilities", path: "/ai/capabilities" },
+      { label: "Stage AI Config", path: "/ai/stage-ai" },
+      { label: "Memory System", path: "/ai/memory" },
     ],
   },
   {
@@ -93,11 +95,18 @@ export const navSections: NavSection[] = [
     ],
   },
   {
+    label: "Audit",
+    items: [
+      { label: "Audit Trail", path: "/audit/trail" },
+    ],
+  },
+  {
     label: "System",
     items: [
       { label: "Logs", path: "/system/logs" },
       { label: "Metrics", path: "/system/metrics" },
       { label: "Health", path: "/system/health" },
+      { label: "Agent Sessions", path: "/system/agent-sessions" },
     ],
   },
 ];

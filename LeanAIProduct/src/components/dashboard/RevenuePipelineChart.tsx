@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 type ChartType = "bar" | "line" | "area";
@@ -8,6 +8,37 @@ type ChartType = "bar" | "line" | "area";
 interface RevenuePoint {
   stage: string;
   revenue: number;
+}
+
+function hexToRgba(hex: string, alpha: number): string {
+  const h = hex.replace("#", "");
+  const r = parseInt(h.substring(0, 2), 16);
+  const g = parseInt(h.substring(2, 4), 16);
+  const b = parseInt(h.substring(4, 6), 16);
+  if (isNaN(r) || isNaN(g) || isNaN(b)) return hex;
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+function useBrandColors() {
+  const [colors, setColors] = useState({ primary: "#BFA15F", highlight: "#E2C275", primaryAlpha: "rgba(191,161,95,0.2)" });
+
+  useEffect(() => {
+    const read = () => {
+      const style = getComputedStyle(document.documentElement);
+      const primary = style.getPropertyValue("--lx-gold").trim() || "#BFA15F";
+      const highlight = style.getPropertyValue("--lx-gold-light").trim() || "#E2C275";
+      const primaryAlpha = hexToRgba(primary, 0.2);
+      setColors({ primary, highlight, primaryAlpha });
+    };
+    read();
+    // Re-read after branding loads (small delay)
+    const timer = setTimeout(read, 500);
+    const observer = new MutationObserver(read);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+    return () => { clearTimeout(timer); observer.disconnect(); };
+  }, []);
+
+  return colors;
 }
 
 const ChartToggle = ({ value, onChange }: { value: ChartType; onChange: (t: ChartType) => void }) => (
@@ -24,12 +55,15 @@ const ChartToggle = ({ value, onChange }: { value: ChartType; onChange: (t: Char
   </div>
 );
 
-export const RevenuePipelineChart = ({ data }: { data: RevenuePoint[] }) => {
+export const RevenuePipelineChart = ({ data, onStageSelect }: { data: RevenuePoint[]; onStageSelect?: (stage: string | null) => void }) => {
   const [chartType, setChartType] = useState<ChartType>("bar");
   const [selected, setSelected] = useState<RevenuePoint | null>(null);
+  const brand = useBrandColors();
 
   const handleClick = (entry: RevenuePoint) => {
-    setSelected(selected?.stage === entry.stage ? null : entry);
+    const next = selected?.stage === entry.stage ? null : entry;
+    setSelected(next);
+    onStageSelect?.(next?.stage ?? null);
   };
 
   const grid = <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />;
@@ -42,7 +76,7 @@ export const RevenuePipelineChart = ({ data }: { data: RevenuePoint[] }) => {
       return (
         <LineChart data={data} style={{ cursor: "pointer" }} onClick={(state) => { if (state?.activePayload?.[0]?.payload) handleClick(state.activePayload[0].payload); }}>
           {grid}{xAxis}{yAxis}{tooltip}
-          <Line type="monotone" dataKey="revenue" stroke="#BFA15F" strokeWidth={2} dot={{ r: 5, cursor: "pointer" }} activeDot={{ r: 7, stroke: "#fff", strokeWidth: 2 }} />
+          <Line type="monotone" dataKey="revenue" stroke={brand.primary} strokeWidth={2} dot={{ r: 5, cursor: "pointer" }} activeDot={{ r: 7, stroke: "#fff", strokeWidth: 2 }} />
         </LineChart>
       );
     }
@@ -50,16 +84,16 @@ export const RevenuePipelineChart = ({ data }: { data: RevenuePoint[] }) => {
       return (
         <AreaChart data={data} style={{ cursor: "pointer" }} onClick={(state) => { if (state?.activePayload?.[0]?.payload) handleClick(state.activePayload[0].payload); }}>
           {grid}{xAxis}{yAxis}{tooltip}
-          <Area type="monotone" dataKey="revenue" stroke="#BFA15F" fill="rgba(191,161,95,0.2)" strokeWidth={2} dot={{ r: 4, cursor: "pointer" }} activeDot={{ r: 7, stroke: "#fff", strokeWidth: 2 }} />
+          <Area type="monotone" dataKey="revenue" stroke={brand.primary} fill={brand.primaryAlpha} strokeWidth={2} dot={{ r: 4, cursor: "pointer" }} activeDot={{ r: 7, stroke: "#fff", strokeWidth: 2 }} />
         </AreaChart>
       );
     }
     return (
       <BarChart data={data} style={{ cursor: "pointer" }}>
         {grid}{xAxis}{yAxis}{tooltip}
-        <Bar dataKey="revenue" fill="#BFA15F" radius={[8, 8, 0, 0]} onClick={(entry: RevenuePoint) => handleClick(entry)}>
+        <Bar dataKey="revenue" fill={brand.primary} radius={[8, 8, 0, 0]} onClick={(entry: RevenuePoint) => handleClick(entry)}>
           {data.map((entry, i) => (
-            <Cell key={i} fill={selected?.stage === entry.stage ? "#E2C275" : "#BFA15F"} stroke={selected?.stage === entry.stage ? "#fff" : "none"} strokeWidth={selected?.stage === entry.stage ? 2 : 0} />
+            <Cell key={i} fill={selected?.stage === entry.stage ? brand.highlight : brand.primary} stroke={selected?.stage === entry.stage ? "#fff" : "none"} strokeWidth={selected?.stage === entry.stage ? 2 : 0} />
           ))}
         </Bar>
       </BarChart>
@@ -81,7 +115,7 @@ export const RevenuePipelineChart = ({ data }: { data: RevenuePoint[] }) => {
             <p className="text-xs text-textMuted uppercase tracking-wide">Stage: {selected.stage}</p>
             <p className="text-lg font-semibold mt-1">${(selected.revenue / 1000).toFixed(0)}K estimated revenue</p>
           </div>
-          <button className="btn btn-ghost text-xs" onClick={() => setSelected(null)}>Close</button>
+          <button className="btn btn-ghost text-xs" onClick={() => { setSelected(null); onStageSelect?.(null); }}>Close</button>
         </div>
       )}
     </section>

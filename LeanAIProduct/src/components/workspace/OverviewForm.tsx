@@ -2,9 +2,9 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
-import { FileUploader } from "@/components/shared/FileUploader";
+import { portalApi } from "@/lib/api/portal-api";
 import { mockTaxonomy } from "@/lib/api/mock-adapters";
 
 const overviewSchema = z.object({
@@ -22,16 +22,40 @@ const overviewSchema = z.object({
 
 type OverviewFormValues = z.infer<typeof overviewSchema>;
 
+const STAGE_ADVANCE_LABELS: Record<string, string> = {
+  IDEA: "Advance to Structure",
+  STRUCTURE: "Advance to AI Analysis",
+  AI_ANALYSIS: "Advance to Business Case",
+  BUSINESS_CASE: "Advance to Governance",
+  GOVERNANCE: "Advance to Decision",
+  DECISION: "Advance to Initiative Board",
+};
+
 export const OverviewForm = ({
   defaultValues,
   onSaveDraft,
   onAdvance,
+  saving,
+  saveMsg,
+  currentStage,
 }: {
   defaultValues?: Partial<OverviewFormValues>;
-  onSaveDraft: (values: OverviewFormValues, files: File[]) => void;
-  onAdvance: (values: OverviewFormValues, files: File[]) => void;
+  onSaveDraft: (values: OverviewFormValues) => void | Promise<void>;
+  onAdvance: (values: OverviewFormValues) => void | Promise<void>;
+  saving?: boolean;
+  saveMsg?: string | null;
+  currentStage?: string;
 }) => {
-  const [files, setFiles] = useState<File[]>([]);
+  // Load taxonomy from API, fallback to mock
+  const typesQuery = useQuery({ queryKey: ["taxonomy", "initiative_types"], queryFn: () => portalApi.listTaxonomy("initiative_types"), staleTime: 10 * 60 * 1000 });
+  const marketsQuery = useQuery({ queryKey: ["taxonomy", "markets"], queryFn: () => portalApi.listTaxonomy("markets"), staleTime: 10 * 60 * 1000 });
+  const segmentsQuery = useQuery({ queryKey: ["taxonomy", "customer_segments"], queryFn: () => portalApi.listTaxonomy("customer_segments"), staleTime: 10 * 60 * 1000 });
+  const competitorsQuery = useQuery({ queryKey: ["taxonomy", "competitors"], queryFn: () => portalApi.listTaxonomy("competitors"), staleTime: 10 * 60 * 1000 });
+
+  const initiativeTypes = typesQuery.data?.map((t) => t.name) ?? mockTaxonomy.initiativeTypes;
+  const markets = marketsQuery.data?.map((t) => t.name) ?? mockTaxonomy.markets;
+  const customerSegments = segmentsQuery.data?.map((t) => t.name) ?? mockTaxonomy.customerSegments;
+  const competitorNames = competitorsQuery.data?.map((t) => t.name) ?? mockTaxonomy.competitorNames;
 
   const form = useForm<OverviewFormValues>({
     resolver: zodResolver(overviewSchema),
@@ -49,8 +73,8 @@ export const OverviewForm = ({
     },
   });
 
-  const submit = (handler: (values: OverviewFormValues, files: File[]) => void) =>
-    form.handleSubmit((values) => handler(values, files))();
+  const submit = (handler: (values: OverviewFormValues) => void) =>
+    form.handleSubmit((values) => handler(values))();
 
   return (
     <section className="section-card p-4">
@@ -66,10 +90,8 @@ export const OverviewForm = ({
           <label className="text-xs text-textMuted">Initiative type</label>
           <select className="form-input mt-1" {...form.register("initiativeType")}>
             <option value="">Select type</option>
-            {mockTaxonomy.initiativeTypes.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
+            {initiativeTypes.map((item) => (
+              <option key={item} value={item}>{item}</option>
             ))}
           </select>
           <p className="text-xs text-red-400 mt-1">{form.formState.errors.initiativeType?.message}</p>
@@ -85,10 +107,8 @@ export const OverviewForm = ({
           <label className="text-xs text-textMuted">Target market</label>
           <select className="form-input mt-1" {...form.register("targetMarket")}>
             <option value="">Select market</option>
-            {mockTaxonomy.markets.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
+            {markets.map((item) => (
+              <option key={item} value={item}>{item}</option>
             ))}
           </select>
           <p className="text-xs text-red-400 mt-1">{form.formState.errors.targetMarket?.message}</p>
@@ -98,10 +118,8 @@ export const OverviewForm = ({
           <label className="text-xs text-textMuted">Customer segment</label>
           <select className="form-input mt-1" {...form.register("customerSegment")}>
             <option value="">Select segment</option>
-            {mockTaxonomy.customerSegments.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
+            {customerSegments.map((item) => (
+              <option key={item} value={item}>{item}</option>
             ))}
           </select>
           <p className="text-xs text-red-400 mt-1">{form.formState.errors.customerSegment?.message}</p>
@@ -134,7 +152,7 @@ export const OverviewForm = ({
         <div className="lg:col-span-2">
           <label className="text-xs text-textMuted">Competitors</label>
           <div className="grid md:grid-cols-2 gap-2 mt-1">
-            {mockTaxonomy.competitorNames.map((name) => {
+            {competitorNames.map((name) => {
               const selected = form.watch("competitors").includes(name);
               return (
                 <label key={name} className="flex items-center gap-2 text-sm border border-border rounded-md px-3 py-2">
@@ -155,22 +173,20 @@ export const OverviewForm = ({
           <p className="text-xs text-red-400 mt-1">{form.formState.errors.competitors?.message}</p>
         </div>
 
-        <div className="lg:col-span-2">
-          <label className="text-xs text-textMuted">Competitor product images</label>
-          <div className="mt-1">
-            <FileUploader onFiles={(next) => setFiles(next)} />
-          </div>
-          <p className="text-xs text-textMuted mt-2">{files.length} file(s) selected</p>
-        </div>
       </form>
 
-      <div className="flex flex-wrap gap-2 mt-5">
-        <button className="btn btn-ghost" onClick={() => submit(onSaveDraft)}>
-          Save Draft
+      <div className="flex flex-wrap items-center gap-2 mt-5">
+        <button className="btn btn-ghost" onClick={() => submit(onSaveDraft)} disabled={saving}>
+          {saving ? "Salvando..." : "Save Draft"}
         </button>
-        <button className="btn btn-primary" onClick={() => submit(onAdvance)}>
-          Advance to Structure
+        <button className="btn btn-primary" onClick={() => submit(onAdvance)} disabled={saving}>
+          {saving ? "Salvando..." : (STAGE_ADVANCE_LABELS[currentStage ?? "IDEA"] ?? "Advance")}
         </button>
+        {saveMsg && (
+          <span className={`text-sm font-medium ${saveMsg.includes("Erro") ? "text-red-400" : "text-green-400"}`}>
+            {saveMsg}
+          </span>
+        )}
       </div>
     </section>
   );

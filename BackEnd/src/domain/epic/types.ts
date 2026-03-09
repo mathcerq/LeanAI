@@ -24,8 +24,15 @@ export interface Epic {
   marketOpportunity?: string;
   customerProblem?: string;
   strategyAlignment?: string;
+  initiativeType?: string;
+  targetMarket?: string;
+  customerSegment?: string;
+  countryRegion?: string;
+  estimatedRevenue?: number;
+  competitors?: string[];
   stage: EpicStage;
   maturityScore: number;
+  owner?: string;
   createdBy: UUID;
   createdAt: Timestamp;
   updatedAt: Timestamp;

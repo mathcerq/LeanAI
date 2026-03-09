@@ -77,6 +77,33 @@ export interface GatePolicy {
   requireExecutiveDecision: boolean;
 }
 
+export type EpicStage = "IDEA" | "STRUCTURE" | "AI_ANALYSIS" | "BUSINESS_CASE" | "GOVERNANCE" | "DECISION" | "INITIATIVE_BOARD";
+
+export interface Epic {
+  id: string;
+  title: string;
+  description: string;
+  marketOpportunity?: string;
+  customerProblem?: string;
+  strategyAlignment?: string;
+  stage: EpicStage;
+  maturityScore: number;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Approval {
+  id: string;
+  epicId: string;
+  department: "REGULATORY" | "FINANCIAL" | "COMPLIANCE" | "PRODUCT";
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  comments?: string;
+  decidedBy?: string;
+  decidedAt?: string;
+  createdAt: string;
+}
+
 export interface Initiative {
   id: string;
   epicId: string;
@@ -97,6 +124,7 @@ export interface KnowledgeItem {
   title: string;
   content: string;
   source?: string;
+  tags?: string[];
   createdAt: string;
 }
 
@@ -178,6 +206,7 @@ export interface CreateKnowledgeItemPayload {
   title: string;
   content: string;
   source?: string;
+  tags?: string[];
 }
 
 // --- Config CRUD types ---
@@ -219,6 +248,20 @@ export interface CapabilityRow {
   created_at: string;
 }
 
+export interface JourneyStageRow {
+  id: string;
+  name: string;
+  display_name: string;
+  description: string;
+  stage_order: number;
+  is_enabled: boolean;
+  color: string;
+  icon: string;
+  kb_query: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface WorkflowTransitionRow {
   id: string;
   from_stage: string;
@@ -252,12 +295,9 @@ export interface KnowledgeDocumentRow {
   status: string;
   file_size: number;
   source: string;
-  created_at: string;
-}
-
   content_text?: string;
   index_id?: string;
-  chunk_count?: number;
+  chunk_count: number;
   error_message?: string;
   created_at: string;
 }
@@ -417,6 +457,38 @@ export interface LlmPricingRow {
   updated_at: string;
 }
 
+export type MemoryType = "fact" | "preference" | "state" | "summary" | "instruction" | "decision" | "entity" | "event";
+
+export interface MemoryNode {
+  id: string;
+  memory_type: MemoryType;
+  source: string;
+  title: string;
+  content: string;
+  epic_id: string | null;
+  epic_title?: string;
+  relevance_score: number;
+  created_at: string;
+}
+
+export interface MemoryEdge {
+  id: string;
+  source_id: string;
+  target_id: string;
+  relation: string;
+  weight: number;
+}
+
+export interface SystemPrompt {
+  id: string;
+  name: string;
+  prompt: string;
+  description: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 export const leanAiApi = {
   listResources: () => apiFetch<RegisteredResource[]>("/api/v1/resource-registry/resources"),
   createResource: (payload: RegisterResourcePayload) =>
@@ -458,6 +530,20 @@ export const leanAiApi = {
       body: JSON.stringify(payload),
     }),
 
+  listEpics: () => apiFetch<Epic[]>("/api/v1/epics"),
+  getEpic: (id: string) => apiFetch<Epic>(`/api/v1/epics/${id}`),
+  createEpic: (payload: { title: string; description: string }) =>
+    apiFetch<Epic>("/api/v1/epics", { method: "POST", body: JSON.stringify(payload) }),
+  updateEpicStructure: (id: string, payload: { title?: string; description?: string; marketOpportunity?: string; customerProblem?: string; strategyAlignment?: string }) =>
+    apiFetch<Epic>(`/api/v1/epics/${id}/structure`, { method: "PATCH", body: JSON.stringify(payload) }),
+
+  listEpicApprovals: (epicId: string) =>
+    apiFetch<Approval[]>(`/api/v1/epics/${epicId}/approvals`),
+  submitApproval: (epicId: string, payload: { department: string; status: string; comments?: string }) =>
+    apiFetch<Approval>(`/api/v1/epics/${epicId}/approvals`, { method: "POST", body: JSON.stringify(payload) }),
+
+  createInitiative: (payload: { name: string; description?: string; epicId: string }) =>
+    apiFetch<Initiative>("/api/v1/initiatives", { method: "POST", body: JSON.stringify(payload) }),
   listInitiatives: () => apiFetch<Initiative[]>("/api/v1/initiative-board"),
   updateInitiative: (id: string, payload: { name?: string; status?: string }) =>
     apiFetch<any>(`/api/v1/initiatives/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
@@ -515,6 +601,17 @@ export const leanAiApi = {
   updateCapability: (id: string, payload: { name?: string; description?: string }) =>
     apiFetch<any>(`/api/v1/config/capabilities/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
 
+  // Journey Stages
+  listJourneyStages: () => apiFetch<JourneyStageRow[]>("/api/v1/config/journey-stages"),
+  createJourneyStage: (payload: { name: string; display_name: string; description?: string; stage_order?: number; color?: string; icon?: string }) =>
+    apiFetch<JourneyStageRow>("/api/v1/config/journey-stages", { method: "POST", body: JSON.stringify(payload) }),
+  updateJourneyStage: (id: string, payload: { display_name?: string; description?: string; stage_order?: number; color?: string; icon?: string; is_enabled?: boolean; kb_query?: string }) =>
+    apiFetch<any>(`/api/v1/config/journey-stages/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  deleteJourneyStage: (id: string) =>
+    apiFetch<any>(`/api/v1/config/journey-stages/${id}`, { method: "DELETE" }),
+  reorderJourneyStages: (order: { id: string; stage_order: number }[]) =>
+    apiFetch<any>("/api/v1/config/journey-stages/reorder", { method: "PUT", body: JSON.stringify({ order }) }),
+
   listWorkflowTransitions: () => apiFetch<WorkflowTransitionRow[]>("/api/v1/config/workflow-transitions"),
   createWorkflowTransition: (payload: { from_stage: string; to_stage: string; condition?: string; auto?: boolean }) =>
     apiFetch<WorkflowTransitionRow>("/api/v1/config/workflow-transitions", { method: "POST", body: JSON.stringify(payload) }),
@@ -536,13 +633,11 @@ export const leanAiApi = {
     apiFetch<{ message: string }>(`/api/v1/config/compliance-rules/${id}/toggle`, { method: "PATCH", body: JSON.stringify({ enabled }) }),
 
   listKnowledgeDocuments: () => apiFetch<KnowledgeDocumentRow[]>("/api/v1/config/knowledge-documents"),
-  createKnowledgeDocument: (payload: { title: string; source?: string; file_size?: number }) =>
-    apiFetch<KnowledgeDocumentRow>("/api/v1/config/knowledge-documents", { method: "POST", body: JSON.stringify(payload) }),
-  createKnowledgeDocument: (payload: { title: string; source?: string; file_size?: number; content_text?: string; index_id?: string }) =>
+  createKnowledgeDocument: (payload: { title: string; source?: string; file_size?: number; content_text?: string; content_base64?: string; file_type?: string; index_id?: string }) =>
     apiFetch<KnowledgeDocumentRow>("/api/v1/config/knowledge-documents", { method: "POST", body: JSON.stringify(payload) }),
   updateKnowledgeDocument: (id: string, payload: { title?: string; source?: string; status?: string }) =>
     apiFetch<any>(`/api/v1/config/knowledge-documents/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
-  uploadDocumentContent: (id: string, payload: { content_text: string; index_id?: string }) =>
+  uploadDocumentContent: (id: string, payload: { content_text?: string; content_base64?: string; file_type?: string; index_id?: string }) =>
     apiFetch<any>(`/api/v1/config/knowledge-documents/${id}/content`, { method: "PUT", body: JSON.stringify(payload) }),
   indexDocument: (id: string, indexId: string) =>
     apiFetch<any>(`/api/v1/config/knowledge-documents/${id}/index`, { method: "POST", body: JSON.stringify({ index_id: indexId }) }),
@@ -564,13 +659,33 @@ export const leanAiApi = {
   // Indexing Stats
   getIndexingStats: () => apiFetch<IndexingStats>("/api/v1/config/knowledge-stats"),
 
-  updateKnowledgeItem: (id: string, payload: { title?: string; content?: string; source?: string }) =>
+  updateKnowledgeItem: (id: string, payload: { title?: string; content?: string; source?: string; tags?: string[] }) =>
     apiFetch<any>(`/api/v1/knowledge-items/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  deleteKnowledgeItem: (id: string) =>
+    apiFetch<any>(`/api/v1/knowledge-items/${id}`, { method: "DELETE" }),
 
   getCollaborationMap: () => apiFetch<CollaborationMapRow[]>("/api/v1/config/collaboration-map"),
+  // --- Audit Trail ---
+  listAuditTrail: (params?: { limit?: number; offset?: number; action?: string; entity_type?: string; actor_id?: string; from?: string; to?: string }) => {
+    const sp = new URLSearchParams();
+    if (params?.limit) sp.set("limit", String(params.limit));
+    if (params?.offset) sp.set("offset", String(params.offset));
+    if (params?.action) sp.set("action", params.action);
+    if (params?.entity_type) sp.set("entity_type", params.entity_type);
+    if (params?.actor_id) sp.set("actor_id", params.actor_id);
+    if (params?.from) sp.set("from", params.from);
+    if (params?.to) sp.set("to", params.to);
+    const qs = sp.toString();
+    return apiFetch<{ items: any[]; total: number; limit: number; offset: number }>(`/api/v1/config/audit-trail${qs ? `?${qs}` : ""}`);
+  },
+  listAuditActions: () => apiFetch<string[]>("/api/v1/config/audit-actions"),
+  listAuditEntityTypes: () => apiFetch<string[]>("/api/v1/config/audit-entity-types"),
+
   getSystemLogs: () => apiFetch<SystemLogRow[]>("/api/v1/config/system-logs"),
   getSystemMetrics: () => apiFetch<SystemMetrics>("/api/v1/config/system-metrics"),
   getServiceHealth: () => apiFetch<ServiceHealthItem[]>("/api/v1/config/service-health"),
+  getWorkerJobs: () => apiFetch<any[]>("/api/v1/config/worker-jobs"),
+  getWorkerRuns: () => apiFetch<any[]>("/api/v1/config/worker-runs"),
 
   // --- Identity CRUD ---
 
@@ -676,13 +791,15 @@ export const leanAiApi = {
     const suffix = query.toString() ? `?${query.toString()}` : "";
     return apiFetch<TokenUsageSummary>(`/api/v1/config/token-usage/summary${suffix}`);
   },
-  listTokenUsageLogs: (params?: { limit?: number; feature?: string; model?: string }) => {
+  listTokenUsageLogs: (params?: { limit?: number; offset?: number; feature?: string; model?: string; provider?: string }) => {
     const query = new URLSearchParams();
     if (params?.limit) query.set("limit", String(params.limit));
+    if (params?.offset) query.set("offset", String(params.offset));
     if (params?.feature) query.set("feature", params.feature);
     if (params?.model) query.set("model", params.model);
+    if (params?.provider) query.set("provider", params.provider);
     const suffix = query.toString() ? `?${query.toString()}` : "";
-    return apiFetch<TokenUsageLog[]>(`/api/v1/config/token-usage/logs${suffix}`);
+    return apiFetch<{ items: TokenUsageLog[]; total: number; limit: number; offset: number }>(`/api/v1/config/token-usage/logs${suffix}`);
   },
 
   // --- LLM Pricing Config ---
@@ -694,6 +811,78 @@ export const leanAiApi = {
     apiFetch<any>(`/api/v1/config/llm-pricing/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   deleteLlmPricing: (id: string) =>
     apiFetch<any>(`/api/v1/config/llm-pricing/${id}`, { method: "DELETE" }),
+
+  // --- v2: Capability-Skill Mapping ---
+
+  addSkillToCapability: (payload: { capability_id: string; skill_id: string; execution_order?: number; required?: boolean; config?: Record<string, unknown> }) =>
+    apiFetch<any>("/api/v2/capabilities/skills", { method: "POST", body: JSON.stringify(payload) }),
+  listCapabilitySkillMappings: () =>
+    apiFetch<Array<{ id: string; capability_id: string; skill_id: string; execution_order: number; required: boolean; config: Record<string, unknown> }>>("/api/v2/capabilities/mappings"),
+  resolveCapability: (id: string) =>
+    apiFetch<{ capability: any; skills: any[] }>(`/api/v2/capabilities/${id}/resolve`),
+  removeSkillFromCapability: (capabilityId: string, skillId: string) =>
+    apiFetch<any>(`/api/v2/capabilities/${capabilityId}/skills/${skillId}`, { method: "DELETE" }),
+
+  // --- v2: Stage AI Engine ---
+
+  listStageAIMappings: async (): Promise<Array<{ stage_code: string; capabilities: any[]; skills: any[] }>> => {
+    const raw = await apiFetch<{ mappings: any[] }>("/api/v2/stage-ai/mappings");
+    const mappings = Array.isArray(raw) ? raw : (raw as any).mappings ?? [];
+    return mappings.map((m: any) => ({
+      stage_code: m.stageCode ?? m.stage_code,
+      capabilities: (m.capabilities ?? []).map((c: any) => ({
+        ...c,
+        capability_id: c.capabilityId ?? c.capability_id,
+        capability_name: c.capabilityName ?? c.capability_name,
+        execution_mode: c.executionMode ?? c.execution_mode,
+      })),
+      skills: (m.skills ?? []).map((s: any) => ({
+        ...s,
+        skill_id: s.skillId ?? s.skill_id,
+        skill_name: s.skillName ?? s.skill_name,
+        execution_order: s.executionOrder ?? s.execution_order,
+        execution_mode: s.executionMode ?? s.execution_mode,
+      })),
+    }));
+  },
+  getStageAIMappings: (stageCode: string) =>
+    apiFetch<{ stage_code: string; capabilities: any[]; skills: any[] }>(`/api/v2/stage-ai/mappings/${stageCode}`),
+  addCapabilityToStage: (payload: { stage_code: string; capability_id: string; execution_mode?: string; priority?: number; config?: Record<string, unknown> }) =>
+    apiFetch<any>("/api/v2/stage-ai/capabilities", { method: "POST", body: JSON.stringify(payload) }),
+  addSkillToStage: (payload: { stage_code: string; skill_id: string; execution_order?: number; execution_mode?: string; config?: Record<string, unknown> }) =>
+    apiFetch<any>("/api/v2/stage-ai/skills", { method: "POST", body: JSON.stringify(payload) }),
+  removeCapabilityFromStage: (stageCode: string, capabilityId: string) =>
+    apiFetch<any>(`/api/v2/stage-ai/capabilities/${stageCode}/${capabilityId}`, { method: "DELETE" }),
+  removeSkillFromStage: (stageCode: string, skillId: string) =>
+    apiFetch<any>(`/api/v2/stage-ai/skills/${stageCode}/${skillId}`, { method: "DELETE" }),
+  triggerStageAI: (payload: { epic_id: string; stage_code: string }) =>
+    apiFetch<any>("/api/v2/stage-ai/trigger", { method: "POST", body: JSON.stringify(payload) }),
+  getStageAIHistory: (epicId: string) =>
+    apiFetch<any[]>(`/api/v2/stage-ai/history/${epicId}`),
+
+  // --- v2: Agent Sessions ---
+
+  executeAgent: (payload: { goal: string; context?: Record<string, unknown> }) =>
+    apiFetch<{ session_id: string }>("/api/v2/agent/execute", { method: "POST", body: JSON.stringify(payload) }),
+  getAgentSession: (sessionId: string) =>
+    apiFetch<any>(`/api/v2/agent/session/${sessionId}`),
+  listAgentSessions: async () => {
+    const res = await apiFetch<any>("/api/v2/agent/sessions");
+    return Array.isArray(res) ? res : res?.sessions ?? [];
+  },
+  getExecutionSteps: (planId: string) =>
+    apiFetch<any[]>(`/api/v2/agent/plans/${planId}/steps`),
+
+  // --- v2: Decision Intelligence ---
+
+  runDecisionAnalysis: (epicId: string) =>
+    apiFetch<any>(`/api/v2/decision/analyze/${epicId}`, { method: "POST" }),
+  getDecisionScores: (epicId: string) =>
+    apiFetch<any>(`/api/v2/decision/scores/${epicId}`),
+  getDecisionInsights: (epicId: string) =>
+    apiFetch<any>(`/api/v2/decision/insights/${epicId}`),
+  getDecisionRuns: (epicId: string) =>
+    apiFetch<any[]>(`/api/v2/decision/runs/${epicId}`),
 
   // --- Branding ---
 
@@ -726,4 +915,17 @@ export const leanAiApi = {
     if (!res.ok) throw new Error("Upload failed");
     return res.json();
   },
+
+  // --- Memory System ---
+
+  getMemoryGraph: () =>
+    apiFetch<{ nodes: MemoryNode[]; edges: MemoryEdge[] }>("/api/v1/memory/graph"),
+  listMemories: () =>
+    apiFetch<MemoryNode[]>("/api/v1/memory"),
+  createMemory: (payload: { memory_type: string; source: string; title: string; content: string; epic_id?: string; metadata?: Record<string, unknown> }) =>
+    apiFetch<MemoryNode>("/api/v1/memory", { method: "POST", body: JSON.stringify(payload) }),
+  listSystemPrompts: () =>
+    apiFetch<SystemPrompt[]>("/api/v1/config/system-prompts"),
+  updateSystemPrompt: (id: string, payload: { prompt?: string; is_active?: boolean }) =>
+    apiFetch<SystemPrompt>(`/api/v1/config/system-prompts/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
 };

@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 
-type WorkspaceTab = "Overview" | "AI Analysis" | "Business Case" | "Governance" | "Documents" | "Activity" | "Initiative Board";
+type WorkspaceTab = "Overview" | "AI Analysis" | "Business Case" | "Documents" | "Activity";
 
 interface WorkspaceStoreState {
   selectedTab: WorkspaceTab;
@@ -17,10 +17,8 @@ export const workspaceTabs: WorkspaceTab[] = [
   "Overview",
   "AI Analysis",
   "Business Case",
-  "Governance",
   "Documents",
   "Activity",
-  "Initiative Board",
 ];
 
 export const useWorkspaceStore = create<WorkspaceStoreState>((set) => ({

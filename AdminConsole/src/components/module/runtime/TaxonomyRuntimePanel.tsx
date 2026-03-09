@@ -37,8 +37,18 @@ export const TaxonomyRuntimePanel = ({ path }: { path: string }) => {
   const selectedPath = path as TaxonomyPath;
   const meta = taxonomyMeta[selectedPath];
   const queryClient = useQueryClient();
+
+  // Create form state
   const [newName, setNewName] = useState("");
   const [newDescription, setNewDescription] = useState("");
+
+  // Inline edit state
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+
+  // Delete confirmation state
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const queryKey = ["taxonomy", meta?.apiType];
 
@@ -51,22 +61,68 @@ export const TaxonomyRuntimePanel = ({ path }: { path: string }) => {
   const createMutation = useMutation({
     mutationFn: (payload: { name: string; description?: string }) =>
       leanAiApi.createTaxonomy(meta.apiType, payload),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey });
+      setNewName("");
+      setNewDescription("");
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: { name?: string; description?: string } }) =>
+      leanAiApi.updateTaxonomy(meta.apiType, id, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey });
+      setEditingId(null);
+    },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => leanAiApi.deleteTaxonomy(meta.apiType, id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey });
+      setConfirmDeleteId(null);
+    },
   });
 
   if (!meta) return null;
+
+  const startEditing = (item: TaxonomyItem) => {
+    setEditingId(item.id);
+    setEditName(item.name);
+    setEditDescription(item.description || "");
+    setConfirmDeleteId(null);
+  };
+
+  const cancelEditing = () => {
+    setEditingId(null);
+    setEditName("");
+    setEditDescription("");
+  };
+
+  const saveEdit = (id: string) => {
+    const name = editName.trim();
+    if (!name) return;
+    updateMutation.mutate({
+      id,
+      payload: { name, description: editDescription.trim() || undefined },
+    });
+  };
+
+  const handleCreate = () => {
+    const name = newName.trim();
+    if (!name) return;
+    createMutation.mutate({ name, description: newDescription.trim() || undefined });
+  };
 
   return (
     <div className="space-y-6">
       <RuntimeCard title={`${meta.title} Catalog`}>
         <p className="text-sm text-textMuted mb-4">{meta.hint}</p>
+
         {itemsQuery.isLoading && <RuntimeLoading message={`Carregando ${meta.title.toLowerCase()}...`} />}
         {itemsQuery.isError && <RuntimeError message={(itemsQuery.error as Error).message} />}
+
         {itemsQuery.data && (
           <div className="overflow-x-auto rounded-lg border border-border">
             <table className="preview-table">
@@ -75,32 +131,136 @@ export const TaxonomyRuntimePanel = ({ path }: { path: string }) => {
                   <th>Name</th>
                   <th>Description</th>
                   <th>Created</th>
-                  <th></th>
+                  <th className="w-48">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {itemsQuery.data.length === 0 ? (
-                  <tr><td colSpan={4}>Nenhum item cadastrado.</td></tr>
+                  <tr>
+                    <td colSpan={4} className="text-center text-textMuted py-6">
+                      Nenhum item cadastrado.
+                    </td>
+                  </tr>
                 ) : (
-                  itemsQuery.data.map((item: TaxonomyItem) => (
-                    <tr key={item.id}>
-                      <td>{item.name}</td>
-                      <td>{item.description || "-"}</td>
-                      <td>{new Date(item.created_at).toLocaleDateString()}</td>
-                      <td>
-                        <button
-                          className="text-xs text-red-500 hover:underline"
-                          onClick={() => deleteMutation.mutate(item.id)}
-                          disabled={deleteMutation.isPending}
-                        >
-                          Delete
-                        </button>
-                      </td>
-                    </tr>
-                  ))
+                  itemsQuery.data.map((item: TaxonomyItem) => {
+                    const isEditing = editingId === item.id;
+                    const isConfirmingDelete = confirmDeleteId === item.id;
+
+                    if (isEditing) {
+                      return (
+                        <tr key={item.id}>
+                          <td>
+                            <input
+                              className="form-input"
+                              value={editName}
+                              onChange={(e) => setEditName(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") saveEdit(item.id);
+                                if (e.key === "Escape") cancelEditing();
+                              }}
+                              autoFocus
+                            />
+                          </td>
+                          <td>
+                            <input
+                              className="form-input"
+                              value={editDescription}
+                              onChange={(e) => setEditDescription(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") saveEdit(item.id);
+                                if (e.key === "Escape") cancelEditing();
+                              }}
+                              placeholder="Description (optional)"
+                            />
+                          </td>
+                          <td className="text-textMuted text-xs">
+                            {new Date(item.created_at).toLocaleDateString()}
+                          </td>
+                          <td>
+                            <div className="flex items-center gap-2">
+                              <button
+                                className="btn btn-primary btn-sm"
+                                onClick={() => saveEdit(item.id)}
+                                disabled={updateMutation.isPending || !editName.trim()}
+                              >
+                                {updateMutation.isPending ? "Saving..." : "Save"}
+                              </button>
+                              <button
+                                className="btn btn-ghost btn-sm"
+                                onClick={cancelEditing}
+                                disabled={updateMutation.isPending}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    }
+
+                    return (
+                      <tr key={item.id}>
+                        <td>{item.name}</td>
+                        <td>{item.description || <span className="text-textMuted">-</span>}</td>
+                        <td className="text-textMuted text-xs">
+                          {new Date(item.created_at).toLocaleDateString()}
+                        </td>
+                        <td>
+                          {isConfirmingDelete ? (
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs text-red-500">Confirm?</span>
+                              <button
+                                className="btn btn-danger btn-sm"
+                                onClick={() => deleteMutation.mutate(item.id)}
+                                disabled={deleteMutation.isPending}
+                              >
+                                {deleteMutation.isPending ? "Deleting..." : "Yes"}
+                              </button>
+                              <button
+                                className="btn btn-ghost btn-sm"
+                                onClick={() => setConfirmDeleteId(null)}
+                                disabled={deleteMutation.isPending}
+                              >
+                                No
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-2">
+                              <button
+                                className="btn btn-ghost btn-sm"
+                                onClick={() => startEditing(item)}
+                              >
+                                Edit
+                              </button>
+                              <button
+                                className="btn btn-danger btn-sm"
+                                onClick={() => {
+                                  setConfirmDeleteId(item.id);
+                                  setEditingId(null);
+                                }}
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {updateMutation.isError && (
+          <div className="mt-3">
+            <RuntimeError message={(updateMutation.error as Error).message} />
+          </div>
+        )}
+        {deleteMutation.isError && (
+          <div className="mt-3">
+            <RuntimeError message={(deleteMutation.error as Error).message} />
           </div>
         )}
       </RuntimeCard>
@@ -108,18 +268,28 @@ export const TaxonomyRuntimePanel = ({ path }: { path: string }) => {
       <RuntimeCard title={`Create ${meta.singular}`}>
         {createMutation.isError && <RuntimeError message={(createMutation.error as Error).message} />}
         <div className="grid gap-3 lg:grid-cols-[1fr_1fr_auto]">
-          <input className="form-input" placeholder={`New ${meta.singular}`} value={newName} onChange={(e) => setNewName(e.target.value)} />
-          <input className="form-input" placeholder="Description (optional)" value={newDescription} onChange={(e) => setNewDescription(e.target.value)} />
+          <input
+            className="form-input"
+            placeholder={`New ${meta.singular}`}
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") handleCreate();
+            }}
+          />
+          <input
+            className="form-input"
+            placeholder="Description (optional)"
+            value={newDescription}
+            onChange={(e) => setNewDescription(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") handleCreate();
+            }}
+          />
           <button
             className="btn btn-primary"
-            disabled={createMutation.isPending}
-            onClick={() => {
-              const name = newName.trim();
-              if (!name) return;
-              createMutation.mutate({ name, description: newDescription.trim() || undefined });
-              setNewName("");
-              setNewDescription("");
-            }}
+            disabled={createMutation.isPending || !newName.trim()}
+            onClick={handleCreate}
           >
             {createMutation.isPending ? "Saving..." : "Add"}
           </button>

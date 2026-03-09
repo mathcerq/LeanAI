@@ -17,7 +17,7 @@ export const mockTaxonomy = {
 };
 
 export const mockApprovalQueue = (epics: Epic[]): ApprovalItem[] =>
-  epics.slice(0, 8).map((epic, index) => ({
+  epics.map((epic, index) => ({
     id: `apr-${index + 1}`,
     epicId: epic.id,
     initiativeName: epic.title,

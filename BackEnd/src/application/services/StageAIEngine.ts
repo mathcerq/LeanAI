@@ -13,6 +13,7 @@ import { PostgresClient } from "../../infrastructure/database/PostgresClient";
 import { StageSkillRouter } from "./StageSkillRouter";
 import { AgentOrchestrator } from "./AgentOrchestrator";
 import { ContextBuilder } from "./ContextBuilder";
+import { IndexingService, type SearchResult } from "./IndexingService";
 
 export type TriggerEvent = "initiative.stage.changed" | "artifact.uploaded" | "artifact.updated";
 
@@ -45,10 +46,13 @@ export class StageAIEngine {
   private orchestrator: AgentOrchestrator;
   private contextBuilder: ContextBuilder;
 
+  private indexing: IndexingService;
+
   constructor(private readonly db: PostgresClient) {
     this.router = new StageSkillRouter(db);
     this.orchestrator = new AgentOrchestrator(db);
     this.contextBuilder = new ContextBuilder(db);
+    this.indexing = new IndexingService(db);
   }
 
   /**
@@ -95,11 +99,33 @@ export class StageAIEngine {
 
       const contextPrompt = this.contextBuilder.toPromptString(builtContext);
 
+      // Knowledge Base search: query KB using stage's configured kb_query
+      let kbContext = "";
+      try {
+        const { rows: stageRows } = await this.db.query(
+          `SELECT kb_query FROM journey_stages WHERE name = $1 LIMIT 1`,
+          [trigger.stageCode],
+        );
+        const kbQuery = stageRows[0]?.kb_query as string | undefined;
+        if (kbQuery && kbQuery.trim()) {
+          const searchQuery = `${kbQuery} ${builtContext.epic.title}`;
+          const kbResults = await this.indexing.search(searchQuery, undefined, 5);
+          if (kbResults.length > 0) {
+            const kbSnippets = kbResults
+              .map((r: SearchResult, i: number) => `[KB ${i + 1}] (${r.document_title}, score: ${r.score.toFixed(2)})\n${r.chunk_text}`)
+              .join("\n\n");
+            kbContext = `\n\nRelevant Knowledge Base context for stage ${trigger.stageCode}:\n${kbSnippets}`;
+          }
+        }
+      } catch {
+        // KB search is best-effort; continue without it
+      }
+
       const goal = `Execute stage-specific AI for epic "${builtContext.epic.title}" entering stage ${trigger.stageCode}.
 Triggered by: ${trigger.triggerEvent}.
 Run these capabilities/skills: ${toolList}.
 
-${contextPrompt}`;
+${contextPrompt}${kbContext}`;
 
       // Execute via orchestrator
       const result = await this.orchestrator.execute({

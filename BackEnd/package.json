@@ -11,6 +11,7 @@
     "build": "docker build -t leanai:local ."
   },
   "dependencies": {
+    "pdf-parse": "^1.1.1",
     "pg": "^8.13.1",
     "sharp": "^0.33.5"
   },

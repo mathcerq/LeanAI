@@ -202,6 +202,15 @@ export const startNodeHttpServer = (
         const validated = validateCreateEpicRequest(body);
         if (!validated.ok) return respondValidation(validated.message);
         const response = await handlers.createEpic(validated.value as any);
+        // Set owner from JWT — creator owns it until someone assumes
+        if (response.status === 201 && response.body && typeof response.body === "object" && "id" in response.body) {
+          const jwt = extractJwt(headers);
+          const ownerName = jwt?.name ?? jwt?.email ?? jwt?.sub ?? null;
+          if (ownerName) {
+            await configCrud.db.query(`UPDATE epics SET owner = $1 WHERE id = $2`, [ownerName, (response.body as any).id]);
+            (response.body as any).owner = ownerName;
+          }
+        }
         return respond(response.status, response.body);
       }
 
@@ -218,15 +227,142 @@ export const startNodeHttpServer = (
         return respond(response.status, response.body);
       }
 
+      // General epic update (Save Draft) — partial update, no stage change
+      if (method === "PATCH" && epicGetMatch) {
+        const id = validateUuidParam(epicGetMatch[1]);
+        if (!id.ok) return respondValidation(id.message);
+        const body = await parseJsonBody(req) as Record<string, unknown>;
+        const fields: string[] = [];
+        const values: unknown[] = [];
+        let idx = 1;
+        const fieldMap: Record<string, string> = {
+          title: "title", description: "description",
+          market_opportunity: "market_opportunity", customer_problem: "customer_problem",
+          strategy_alignment: "strategy_alignment", initiative_type: "initiative_type",
+          target_market: "target_market", customer_segment: "customer_segment",
+          country_region: "country_region", estimated_revenue: "estimated_revenue",
+          competitors: "competitors",
+        };
+        for (const [key, col] of Object.entries(fieldMap)) {
+          if (body[key] !== undefined) {
+            fields.push(`${col} = $${idx++}`);
+            values.push(body[key]);
+          }
+        }
+        if (fields.length === 0) return respond(400, { message: "no fields to update" });
+        values.push(id.value);
+        await configCrud.db.query(
+          `UPDATE epics SET ${fields.join(", ")} WHERE id = $${idx}`,
+          values,
+        );
+        const { rows } = await configCrud.db.query(`SELECT * FROM epics WHERE id = $1`, [id.value]);
+        return respond(200, rows[0] ?? { message: "updated" });
+      }
+
       const epicStructureMatch = path.match(/^\/api\/v1\/epics\/([^/]+)\/structure$/);
       if (method === "PATCH" && epicStructureMatch) {
         const id = validateUuidParam(epicStructureMatch[1]);
         if (!id.ok) return respondValidation(id.message);
-        const body = await parseJsonBody(req);
+        const body = await parseJsonBody(req) as Record<string, unknown>;
+        // Save extended fields first (if provided)
+        const extFields: string[] = [];
+        const extValues: unknown[] = [];
+        let extIdx = 1;
+        for (const [key, col] of Object.entries({
+          initiative_type: "initiative_type", target_market: "target_market",
+          customer_segment: "customer_segment", country_region: "country_region",
+          estimated_revenue: "estimated_revenue", competitors: "competitors",
+          title: "title", description: "description",
+        })) {
+          if (body[key] !== undefined) {
+            extFields.push(`${col} = $${extIdx++}`);
+            extValues.push(body[key]);
+          }
+        }
+        if (extFields.length > 0) {
+          extValues.push(id.value);
+          await configCrud.db.query(`UPDATE epics SET ${extFields.join(", ")} WHERE id = $${extIdx}`, extValues);
+        }
+        // Now advance stage via use case
         const validated = validateStructureEpicRequest(body);
         if (!validated.ok) return respondValidation(validated.message);
         const response = await handlers.structureEpic(id.value, validated.value as any);
         return respond(response.status, response.body);
+      }
+
+      // Assign owner to epic
+      const epicOwnerMatch = path.match(/^\/api\/v1\/epics\/([^/]+)\/owner$/);
+      if (method === "PATCH" && epicOwnerMatch) {
+        const id = validateUuidParam(epicOwnerMatch[1]);
+        if (!id.ok) return respondValidation(id.message);
+        const jwt = extractJwt(headers);
+        if (!jwt) return respond(401, { message: "authentication required" });
+        const body = await parseJsonBody(req) as { owner?: string };
+        const ownerName = body.owner ?? jwt.name ?? jwt.email ?? jwt.sub;
+        await configCrud.db.query(`UPDATE epics SET owner = $1 WHERE id = $2`, [ownerName, id.value]);
+        return respond(200, { message: "owner updated", owner: ownerName });
+      }
+
+      // Advance epic to next stage
+      const epicAdvanceMatch = path.match(/^\/api\/v1\/epics\/([^/]+)\/advance$/);
+      if (method === "POST" && epicAdvanceMatch) {
+        const id = validateUuidParam(epicAdvanceMatch[1]);
+        if (!id.ok) return respondValidation(id.message);
+        const stageOrder = ["IDEA", "STRUCTURE", "AI_ANALYSIS", "BUSINESS_CASE", "GOVERNANCE", "DECISION", "INITIATIVE_BOARD"];
+        const { rows } = await configCrud.db.query(`SELECT stage FROM epics WHERE id = $1`, [id.value]);
+        if (rows.length === 0) return respond(404, { message: "epic not found" });
+        const currentIdx = stageOrder.indexOf(rows[0].stage as string);
+        if (currentIdx < 0 || currentIdx >= stageOrder.length - 1) return respond(400, { message: "cannot advance beyond last stage" });
+        const nextStage = stageOrder[currentIdx + 1];
+        await configCrud.db.query(`UPDATE epics SET stage = $1 WHERE id = $2`, [nextStage, id.value]);
+        const { rows: updated } = await configCrud.db.query(`SELECT * FROM epics WHERE id = $1`, [id.value]);
+        return respond(200, updated[0]);
+      }
+
+      // Revert epic to previous stage (Request Changes)
+      const epicRevertMatch = path.match(/^\/api\/v1\/epics\/([^/]+)\/revert$/);
+      if (method === "POST" && epicRevertMatch) {
+        const id = validateUuidParam(epicRevertMatch[1]);
+        if (!id.ok) return respondValidation(id.message);
+        const body = await parseJsonBody(req);
+        const stageOrder = ["IDEA", "STRUCTURE", "AI_ANALYSIS", "BUSINESS_CASE", "GOVERNANCE", "DECISION", "INITIATIVE_BOARD"];
+        const { rows } = await configCrud.db.query(`SELECT stage FROM epics WHERE id = $1`, [id.value]);
+        if (rows.length === 0) return respond(404, { message: "epic not found" });
+        const currentIdx = stageOrder.indexOf(rows[0].stage as string);
+        if (currentIdx <= 0) return respond(400, { message: "cannot revert beyond first stage" });
+        const prevStage = stageOrder[currentIdx - 1];
+        await configCrud.db.query(`UPDATE epics SET stage = $1 WHERE id = $2`, [prevStage, id.value]);
+        // Save comment as approval record
+        if (body.comments) {
+          const aprId = randomUUID();
+          await configCrud.db.query(
+            `INSERT INTO approvals (id, epic_id, department, status, comments, approved_at)
+             VALUES ($1, $2, 'PRODUCT', 'REQUEST_CHANGES', $3, NOW())
+             ON CONFLICT (epic_id, department) DO UPDATE SET status = 'REQUEST_CHANGES', comments = $3, approved_at = NOW()`,
+            [aprId, id.value, body.comments],
+          );
+        }
+        const { rows: updated } = await configCrud.db.query(`SELECT * FROM epics WHERE id = $1`, [id.value]);
+        return respond(200, updated[0]);
+      }
+
+      // List all approvals (bulk)
+      if (method === "GET" && path === "/api/v1/approvals") {
+        const { rows } = await configCrud.db.query(
+          `SELECT * FROM approvals ORDER BY approved_at DESC NULLS LAST`,
+        );
+        return respond(200, rows);
+      }
+
+      // Get approvals for an epic
+      const epicApprovalsGet = path.match(/^\/api\/v1\/epics\/([^/]+)\/approvals$/);
+      if (method === "GET" && epicApprovalsGet) {
+        const id = validateUuidParam(epicApprovalsGet[1]);
+        if (!id.ok) return respondValidation(id.message);
+        const { rows } = await configCrud.db.query(
+          `SELECT * FROM approvals WHERE epic_id = $1 ORDER BY approved_at DESC`, [id.value],
+        );
+        return respond(200, rows);
       }
 
       const aiAssessmentMatch = path.match(/^\/api\/v1\/epics\/([^/]+)\/ai-assessment$/);
@@ -259,7 +395,188 @@ export const startNodeHttpServer = (
         return respond(response.status, response.body);
       }
 
-      // Epic image attachments upload
+      // Generate artifact content with AI
+      const generateArtifactMatch = path.match(/^\/api\/v1\/epics\/([^/]+)\/artifacts\/generate$/);
+      if (method === "POST" && generateArtifactMatch) {
+        const id = validateUuidParam(generateArtifactMatch[1]);
+        if (!id.ok) return respondValidation(id.message);
+        const body = await parseJsonBody(req);
+        const artifactType = body?.artifact_type as string;
+        if (!artifactType) return respond(422, { message: "artifact_type is required" });
+
+        // Load epic data
+        const { rows: epicRows } = await configCrud.db.query(`SELECT * FROM epics WHERE id = $1`, [id.value]);
+        if (epicRows.length === 0) return respond(404, { message: "Epic not found" });
+        const epic = epicRows[0];
+
+        // Get OpenAI config
+        const { rows: llmRows } = await configCrud.db.query(
+          `SELECT auth_config, connection_config, llm_model FROM registered_resources WHERE type = 'LLM' AND llm_provider = 'OpenAI' AND status = 'ACTIVE' LIMIT 1`,
+        );
+        if (llmRows.length === 0) return respond(422, { message: "No active OpenAI resource configured" });
+        const apiKey = llmRows[0].auth_config?.token ?? llmRows[0].auth_config?.api_key;
+        const baseUrl = (llmRows[0].connection_config?.baseURL as string) ?? "https://api.openai.com/v1";
+        const model = (llmRows[0].llm_model as string) ?? "gpt-4o";
+
+        // Build context
+        const epicContext = `Iniciativa: "${epic.title}"
+Descrição: ${epic.description ?? "N/A"}
+Tipo: ${epic.initiative_type ?? "N/A"}
+Mercado-alvo: ${epic.target_market ?? "N/A"}
+Segmento: ${epic.customer_segment ?? "N/A"}
+País/Região: ${epic.country_region ?? "N/A"}
+Problema do cliente: ${epic.customer_problem ?? "N/A"}
+Receita estimada: ${epic.estimated_revenue ? `R$ ${Number(epic.estimated_revenue).toLocaleString("pt-BR")}` : "N/A"}
+Alinhamento estratégico: ${epic.strategy_alignment ?? "N/A"}
+Concorrentes: ${Array.isArray(epic.competitors) ? epic.competitors.join(", ") : epic.competitors ?? "N/A"}
+Oportunidade de mercado: ${epic.market_opportunity ?? "N/A"}
+Estágio atual: ${epic.stage}`;
+
+        // Load existing insights
+        const { rows: insightRows } = await configCrud.db.query(
+          `SELECT title, content, insight_type, confidence FROM decision_insights WHERE epic_id = $1 ORDER BY confidence DESC LIMIT 10`,
+          [id.value],
+        );
+        const insightsContext = insightRows.length > 0
+          ? `\n\nInsights da análise de IA:\n${insightRows.map((i: Record<string, unknown>) => `- [${i.insight_type}] ${i.title}: ${i.content}`).join("\n")}`
+          : "";
+
+        // Prompts per artifact type
+        const prompts: Record<string, string> = {
+          BUSINESS_CASE: `Gere um Business Case completo e profissional em português (pt-BR) para a seguinte iniciativa. O documento deve incluir:
+1. Resumo Executivo
+2. Problema/Oportunidade
+3. Solução Proposta
+4. Análise de Mercado
+5. Modelo de Receita e Projeções Financeiras
+6. Análise de Riscos
+7. Cronograma de Implementação
+8. KPIs e Métricas de Sucesso
+9. Recomendação Final
+
+Use dados concretos quando disponíveis. Formate em Markdown.`,
+          RISK_ASSESSMENT: `Gere uma Avaliação de Riscos completa em português (pt-BR) para a seguinte iniciativa. O documento deve incluir:
+1. Resumo dos Riscos Identificados
+2. Riscos Regulatórios (LGPD, ANATEL, setoriais)
+3. Riscos Técnicos
+4. Riscos de Mercado e Competitivos
+5. Riscos Financeiros
+6. Riscos Operacionais
+7. Matriz de Probabilidade x Impacto
+8. Plano de Mitigação para cada risco
+9. Classificação Geral de Risco
+
+Use dados concretos quando disponíveis. Formate em Markdown.`,
+          FINANCIAL_MODEL: `Gere um Modelo Financeiro em português (pt-BR) para a seguinte iniciativa. O documento deve incluir:
+1. Premissas do Modelo
+2. Projeção de Receitas (3-5 anos)
+3. Estrutura de Custos (CAPEX e OPEX)
+4. Análise de Break-even
+5. ROI e Payback Period
+6. Fluxo de Caixa Projetado
+7. Análise de Sensibilidade
+8. Cenários (Otimista, Base, Pessimista)
+9. Recomendação de Investimento
+
+Use dados concretos quando disponíveis. Apresente tabelas em Markdown.`,
+          MARKET_ANALYSIS: `Gere uma Análise de Mercado completa em português (pt-BR) para a seguinte iniciativa. O documento deve incluir:
+1. Visão Geral do Mercado
+2. Tamanho do Mercado (TAM, SAM, SOM)
+3. Tendências e Drivers
+4. Análise Competitiva
+5. Segmentação de Clientes
+6. Proposta de Valor Diferenciada
+7. Barreiras de Entrada
+8. Canais de Distribuição
+9. Estratégia de Go-to-Market
+
+Use dados concretos quando disponíveis. Formate em Markdown.`,
+        };
+
+        const prompt = prompts[artifactType];
+        if (!prompt) return respond(422, { message: `Unknown artifact type: ${artifactType}` });
+
+        try {
+          const llmResponse = await fetch(`${baseUrl}/chat/completions`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+            body: JSON.stringify({
+              model,
+              messages: [
+                { role: "system", content: "Você é um consultor de negócios sênior especializado em inovação e produto digital no mercado brasileiro de telecomunicações. Gere documentos profissionais, detalhados e acionáveis." },
+                { role: "user", content: `${prompt}\n\n${epicContext}${insightsContext}` },
+              ],
+              temperature: 0.4,
+              max_tokens: 4000,
+            }),
+          });
+
+          if (!llmResponse.ok) {
+            const err = await llmResponse.text();
+            return respond(500, { message: `LLM error: ${err}` });
+          }
+
+          const llmData = (await llmResponse.json()) as { choices: Array<{ message: { content: string } }>; usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number } };
+          const generatedContent = llmData.choices[0]?.message?.content ?? "";
+
+          // Log usage
+          if (llmData.usage) {
+            const { LlmUsageLogger } = await import("../../adapters/ai/LlmUsageLogger");
+            const usageLogger = new LlmUsageLogger(configCrud.db);
+            usageLogger.log({ feature: "artifact_generation", model, promptTokens: llmData.usage.prompt_tokens, completionTokens: llmData.usage.completion_tokens, totalTokens: llmData.usage.total_tokens });
+          }
+
+          // Upsert artifact with real content
+          const crypto = await import("node:crypto");
+          const artifactId = crypto.randomUUID();
+          await configCrud.db.query(
+            `INSERT INTO artifacts (id, epic_id, type, content, generated_by_ai, created_at)
+             VALUES ($1, $2, $3, $4, TRUE, NOW())
+             ON CONFLICT ON CONSTRAINT artifacts_pkey DO UPDATE SET content = $4`,
+            [artifactId, id.value, artifactType, JSON.stringify({ source: "ai_generated", markdown: generatedContent, model, generated_at: new Date().toISOString() })],
+          );
+
+          // Check if artifact already exists, update instead
+          const { rows: existing } = await configCrud.db.query(
+            `SELECT id FROM artifacts WHERE epic_id = $1 AND type = $2`,
+            [id.value, artifactType],
+          );
+          if (existing.length > 1) {
+            // Clean up duplicate, keep the newest
+            await configCrud.db.query(`DELETE FROM artifacts WHERE epic_id = $1 AND type = $2 AND id != $3`, [id.value, artifactType, existing[0].id]);
+          }
+
+          return respond(200, { id: existing[0]?.id ?? artifactId, type: artifactType, markdown: generatedContent, generated: true });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "Unknown error";
+          return respond(500, { message: `Artifact generation failed: ${msg}` });
+        }
+      }
+
+      // Get artifact content
+      const artifactContentMatch = path.match(/^\/api\/v1\/epics\/([^/]+)\/artifacts\/([^/]+)$/);
+      if (method === "GET" && artifactContentMatch) {
+        const epicId = validateUuidParam(artifactContentMatch[1]);
+        const artifactId = validateUuidParam(artifactContentMatch[2]);
+        if (!epicId.ok) return respondValidation(epicId.message);
+        if (!artifactId.ok) return respondValidation(artifactId.message);
+        const { rows } = await configCrud.db.query(
+          `SELECT * FROM artifacts WHERE id = $1 AND epic_id = $2`,
+          [artifactId.value, epicId.value],
+        );
+        if (rows.length === 0) return respond(404, { message: "Artifact not found" });
+        const artifact = rows[0];
+        return respond(200, {
+          id: artifact.id,
+          type: artifact.type,
+          content: artifact.content,
+          markdown: artifact.content?.markdown ?? null,
+          generatedByAi: artifact.generated_by_ai,
+          createdAt: artifact.created_at,
+        });
+      }
+
+      // Epic attachments upload with metadata + auto-vectorize
       const epicAttachMatch = path.match(/^\/api\/v1\/epics\/([^/]+)\/attachments$/);
       if (method === "POST" && epicAttachMatch) {
         const id = validateUuidParam(epicAttachMatch[1]);
@@ -276,12 +593,33 @@ export const startNodeHttpServer = (
         const boundary = contentType.split("boundary=")[1];
         if (!boundary) return respond(422, { message: "missing boundary" });
         const parts = raw.toString("binary").split(`--${boundary}`);
-        const savedFiles: { url: string; filename: string }[] = [];
+        const savedFiles: { id: string; url: string; filename: string; doc_type: string; description: string; vectorized: boolean }[] = [];
         const fsP = await import("node:fs/promises");
         const pathMod = await import("node:path");
         const crypto = await import("node:crypto");
         const dir = pathMod.join(process.cwd(), "public", "uploads", "epics", id.value);
         await fsP.mkdir(dir, { recursive: true });
+
+        // Extract metadata fields from multipart (doc_type, description)
+        let docType = "OTHER";
+        let description = "";
+        for (const part of parts) {
+          const headerEnd = part.indexOf("\r\n\r\n");
+          if (headerEnd === -1) continue;
+          const partHeaders = part.slice(0, headerEnd);
+          const nameMatch = partHeaders.match(/name="([^"]+)"/);
+          const filenameMatch = partHeaders.match(/filename="([^"]+)"/);
+          if (nameMatch && !filenameMatch) {
+            let val = part.slice(headerEnd + 4);
+            if (val.endsWith("\r\n")) val = val.slice(0, -2);
+            if (nameMatch[1] === "doc_type") docType = val.trim();
+            if (nameMatch[1] === "description") description = val.trim();
+          }
+        }
+
+        const jwt = extractJwt(headers);
+        const uploaderName = jwt?.name ?? jwt?.sub ?? "";
+
         for (const part of parts) {
           const headerEnd = part.indexOf("\r\n\r\n");
           if (headerEnd === -1) continue;
@@ -291,10 +629,79 @@ export const startNodeHttpServer = (
             let bodyStr = part.slice(headerEnd + 4);
             if (bodyStr.endsWith("\r\n")) bodyStr = bodyStr.slice(0, -2);
             const fileBuffer = Buffer.from(bodyStr, "binary");
-            const ext = pathMod.extname(filenameMatch[1]) || ".png";
+            const originalName = filenameMatch[1];
+            const ext = pathMod.extname(originalName) || ".bin";
             const fname = `${crypto.randomUUID()}${ext}`;
             await fsP.writeFile(pathMod.join(dir, fname), fileBuffer);
-            savedFiles.push({ url: `/uploads/epics/${id.value}/${fname}`, filename: filenameMatch[1] });
+            const storedPath = `/uploads/epics/${id.value}/${fname}`;
+
+            // Detect MIME type from extension
+            const mimeMap: Record<string, string> = {
+              ".pdf": "application/pdf", ".doc": "application/msword",
+              ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              ".xls": "application/vnd.ms-excel", ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              ".ppt": "application/vnd.ms-powerpoint", ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+              ".txt": "text/plain", ".csv": "text/csv", ".md": "text/markdown",
+              ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+              ".svg": "image/svg+xml", ".webp": "image/webp",
+            };
+            const mimeType = mimeMap[ext.toLowerCase()] ?? "application/octet-stream";
+
+            const attachId = crypto.randomUUID();
+            await configCrud.db.query(
+              `INSERT INTO epic_attachments (id, epic_id, original_name, stored_path, file_size, mime_type, doc_type, description, uploaded_by)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+              [attachId, id.value, originalName, storedPath, fileBuffer.length, mimeType, docType, description, uploaderName],
+            );
+
+            // Auto-vectorize text-based files (PDF, TXT, CSV, MD)
+            let vectorized = false;
+            const textTypes = [".pdf", ".txt", ".csv", ".md"];
+            if (textTypes.includes(ext.toLowerCase())) {
+              try {
+                let contentText = "";
+                if (ext.toLowerCase() === ".pdf") {
+                  const pdfParse = (await import("pdf-parse")).default;
+                  const pdfData = await pdfParse(fileBuffer);
+                  contentText = pdfData.text;
+                } else {
+                  contentText = fileBuffer.toString("utf-8");
+                }
+                if (contentText.trim().length > 0) {
+                  // Create knowledge_document
+                  const docId = crypto.randomUUID();
+                  await configCrud.db.query(
+                    `INSERT INTO knowledge_documents (id, title, status, file_size, source, content_text)
+                     VALUES ($1, $2, 'UPLOADED', $3, $4, $5)`,
+                    [docId, originalName, fileBuffer.length, `epic:${id.value}`, contentText],
+                  );
+                  // Link attachment to knowledge document
+                  await configCrud.db.query(
+                    `UPDATE epic_attachments SET document_id = $1 WHERE id = $2`,
+                    [docId, attachId],
+                  );
+                  // Auto-index using default index
+                  try {
+                    const { IndexingService } = await import("../../application/services/IndexingService");
+                    const indexer = new IndexingService(configCrud.db);
+                    const result = await indexer.indexDocument(docId, "00000000-0000-0000-0000-000000000100");
+                    vectorized = result.status === "INDEXED";
+                    if (vectorized) {
+                      await configCrud.db.query(
+                        `UPDATE epic_attachments SET vectorized = TRUE, chunk_count = $1 WHERE id = $2`,
+                        [result.chunks, attachId],
+                      );
+                    }
+                  } catch (indexErr) {
+                    logger.warn("Auto-vectorize failed", { error: String(indexErr), attachId });
+                  }
+                }
+              } catch (extractErr) {
+                logger.warn("Text extraction failed", { error: String(extractErr), originalName });
+              }
+            }
+
+            savedFiles.push({ id: attachId, url: storedPath, filename: originalName, doc_type: docType, description, vectorized });
           }
         }
         if (savedFiles.length === 0) return respond(422, { message: "no files found in upload" });
@@ -303,16 +710,68 @@ export const startNodeHttpServer = (
       if (method === "GET" && epicAttachMatch) {
         const id = validateUuidParam(epicAttachMatch[1]);
         if (!id.ok) return respondValidation(id.message);
+        const { rows } = await configCrud.db.query(
+          `SELECT id, epic_id, original_name, stored_path, file_size, mime_type, doc_type, description, document_id, vectorized, chunk_count, uploaded_by, created_at
+           FROM epic_attachments WHERE epic_id = $1 ORDER BY created_at DESC`,
+          [id.value],
+        );
+        return respond(200, { attachments: rows });
+      }
+
+      // Vectorize a single attachment
+      const vectorizeMatch = path.match(/^\/api\/v1\/epics\/([^/]+)\/attachments\/([^/]+)\/vectorize$/);
+      if (method === "POST" && vectorizeMatch) {
+        const epicId = validateUuidParam(vectorizeMatch[1]);
+        const attachId = validateUuidParam(vectorizeMatch[2]);
+        if (!epicId.ok) return respondValidation(epicId.message);
+        if (!attachId.ok) return respondValidation(attachId.message);
+        const { rows } = await configCrud.db.query(
+          `SELECT * FROM epic_attachments WHERE id = $1 AND epic_id = $2`,
+          [attachId.value, epicId.value],
+        );
+        if (rows.length === 0) return respond(404, { message: "Attachment not found" });
+        const attach = rows[0];
+        if (attach.vectorized) return respond(200, { message: "Already vectorized", chunk_count: attach.chunk_count });
+
+        // Read file from disk
         const fsP = await import("node:fs/promises");
         const pathMod = await import("node:path");
-        const dir = pathMod.join(process.cwd(), "public", "uploads", "epics", id.value);
-        try {
-          const files = await fsP.readdir(dir);
-          const attachments = files.map((f) => ({ url: `/uploads/epics/${id.value}/${f}`, filename: f }));
-          return respond(200, { attachments });
-        } catch {
-          return respond(200, { attachments: [] });
+        const filePath = pathMod.join(process.cwd(), "public", attach.stored_path);
+        const fileBuffer = await fsP.readFile(filePath);
+        const ext = pathMod.extname(attach.original_name).toLowerCase();
+
+        let contentText = "";
+        if (ext === ".pdf") {
+          const pdfParse = (await import("pdf-parse")).default;
+          const pdfData = await pdfParse(fileBuffer);
+          contentText = pdfData.text;
+        } else {
+          contentText = fileBuffer.toString("utf-8");
         }
+        if (!contentText.trim()) return respond(422, { message: "No text content found in file" });
+
+        const crypto = await import("node:crypto");
+        let docId = attach.document_id;
+        if (!docId) {
+          docId = crypto.randomUUID();
+          await configCrud.db.query(
+            `INSERT INTO knowledge_documents (id, title, status, file_size, source, content_text)
+             VALUES ($1, $2, 'UPLOADED', $3, $4, $5)`,
+            [docId, attach.original_name, attach.file_size, `epic:${epicId.value}`, contentText],
+          );
+          await configCrud.db.query(`UPDATE epic_attachments SET document_id = $1 WHERE id = $2`, [docId, attachId.value]);
+        } else {
+          await configCrud.db.query(`UPDATE knowledge_documents SET content_text = $1, status = 'UPLOADED' WHERE id = $2`, [contentText, docId]);
+        }
+
+        const { IndexingService } = await import("../../application/services/IndexingService");
+        const indexer = new IndexingService(configCrud.db);
+        const result = await indexer.indexDocument(docId, "00000000-0000-0000-0000-000000000100");
+        await configCrud.db.query(
+          `UPDATE epic_attachments SET vectorized = $1, chunk_count = $2 WHERE id = $3`,
+          [result.status === "INDEXED", result.chunks, attachId.value],
+        );
+        return respond(200, { status: result.status, chunks: result.chunks });
       }
 
       const approvalMatch = path.match(/^\/api\/v1\/epics\/([^/]+)\/approvals$/);
@@ -452,6 +911,10 @@ export const startNodeHttpServer = (
         const validated = validateCreateKnowledgeItemRequest(body);
         if (!validated.ok) return respondValidation(validated.message);
         const response = await handlers.createKnowledgeItem(validated.value as any);
+        // Sync to indexing pipeline (best-effort, after response is ready)
+        if (response.status === 201 && response.body?.id) {
+          configCrud.syncKnowledgeItemToIndex(response.body.id).catch(() => {});
+        }
         return respond(response.status, response.body);
       }
       if (method === "GET" && path === "/api/v1/knowledge-items") {
@@ -708,6 +1171,20 @@ export const startNodeHttpServer = (
           if (method === "DELETE") { const r = await configCrud.deleteCapability(capabilityItemMatch[1]); return respond(r.status, r.body); }
         }
 
+        // Journey Stages
+        if (path === "/api/v1/config/journey-stages") {
+          if (method === "GET") { const r = await configCrud.listJourneyStages(); return respond(r.status, r.body); }
+          if (method === "POST") { const body = await parseJsonBody(req); const r = await configCrud.createJourneyStage(body as any); return respond(r.status, r.body); }
+        }
+        if (path === "/api/v1/config/journey-stages/reorder") {
+          if (method === "PUT") { const body = await parseJsonBody(req); const r = await configCrud.reorderJourneyStages(body as any); return respond(r.status, r.body); }
+        }
+        const journeyStageItemMatch = path.match(/^\/api\/v1\/config\/journey-stages\/([^/]+)$/);
+        if (journeyStageItemMatch) {
+          if (method === "PATCH") { const body = await parseJsonBody(req); const r = await configCrud.updateJourneyStage(journeyStageItemMatch[1], body as any); return respond(r.status, r.body); }
+          if (method === "DELETE") { const r = await configCrud.deleteJourneyStage(journeyStageItemMatch[1]); return respond(r.status, r.body); }
+        }
+
         if (path === "/api/v1/config/workflow-transitions") {
           if (method === "GET") { const r = await configCrud.listWorkflowTransitions(); return respond(r.status, r.body); }
           if (method === "POST") { const body = await parseJsonBody(req); const r = await configCrud.createWorkflowTransition(body as any); return respond(r.status, r.body); }
@@ -796,9 +1273,80 @@ export const startNodeHttpServer = (
 
         // Agent Chat (v1)
         if (method === "POST" && path === "/api/v1/agent/chat") {
-          const body = await parseJsonBody(req);
+          const body = await parseJsonBody(req) as Record<string, unknown>;
+          const jwt = extractJwt(headers);
+          (body as any).user_id = jwt?.sub;
           const r = await configCrud.agentChat(body as any);
           return respond(r.status, r.body);
+        }
+
+        // Conversation History
+        const convHistoryMatch = path.match(/^\/api\/v1\/conversations\/([^/]+)\/messages$/);
+        if (method === "GET" && convHistoryMatch) {
+          const convId = convHistoryMatch[1];
+          const { rows } = await configCrud.db.query(
+            `SELECT id, role, content, tool_calls, memory_type, created_at FROM conversation_messages WHERE conversation_id = $1 ORDER BY created_at`,
+            [convId],
+          );
+          return respond(200, rows);
+        }
+
+        // List conversations for an epic
+        const epicConvsMatch = path.match(/^\/api\/v1\/epics\/([^/]+)\/conversations$/);
+        if (method === "GET" && epicConvsMatch) {
+          const epicId = epicConvsMatch[1];
+          const { rows } = await configCrud.db.query(
+            `SELECT conversation_id, MIN(created_at) AS started_at, MAX(created_at) AS last_message_at, COUNT(*) AS message_count
+             FROM conversation_messages WHERE epic_id = $1
+             GROUP BY conversation_id ORDER BY MAX(created_at) DESC`,
+            [epicId],
+          );
+          return respond(200, rows);
+        }
+
+        // Memory Graph API
+        if (method === "GET" && path === "/api/v1/memory/graph") {
+          const { rows: nodes } = await configCrud.db.query(`
+            SELECT m.id, m.memory_type, m.source, m.title, m.content, m.epic_id, m.relevance_score, m.created_at,
+                   e.title AS epic_title
+            FROM memories m
+            LEFT JOIN epics e ON e.id = m.epic_id
+            ORDER BY m.created_at DESC LIMIT 200
+          `);
+          const { rows: edges } = await configCrud.db.query(`
+            SELECT id, source_id, target_id, relation, weight FROM memory_edges LIMIT 500
+          `);
+          return respond(200, { nodes, edges });
+        }
+
+        // Memory CRUD
+        if (method === "GET" && path === "/api/v1/memory") {
+          const { rows } = await configCrud.db.query(`SELECT * FROM memories ORDER BY created_at DESC LIMIT 100`);
+          return respond(200, rows);
+        }
+        if (method === "POST" && path === "/api/v1/memory") {
+          const body = await parseJsonBody(req) as Record<string, unknown>;
+          const { rows } = await configCrud.db.query(
+            `INSERT INTO memories (memory_type, source, title, content, metadata, epic_id, user_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+            [body.memory_type, body.source ?? "user", body.title, body.content, JSON.stringify(body.metadata ?? {}), body.epic_id ?? null, body.user_id ?? null],
+          );
+          return respond(201, rows[0]);
+        }
+
+        // System Prompts CRUD
+        if (method === "GET" && path === "/api/v1/config/system-prompts") {
+          const { rows } = await configCrud.db.query(`SELECT * FROM system_prompts ORDER BY name`);
+          return respond(200, rows);
+        }
+        const promptMatch = path.match(/^\/api\/v1\/config\/system-prompts\/([^/]+)$/);
+        if (method === "PATCH" && promptMatch) {
+          const body = await parseJsonBody(req) as { prompt?: string; is_active?: boolean };
+          const { rows } = await configCrud.db.query(
+            `UPDATE system_prompts SET prompt = COALESCE($2, prompt), is_active = COALESCE($3, is_active) WHERE id = $1 RETURNING *`,
+            [promptMatch[1], body.prompt ?? null, body.is_active ?? null],
+          );
+          return respond(200, rows[0] ?? { message: "not found" });
         }
 
         // ── Agent Orchestrator (v2) ──
@@ -1015,9 +1563,33 @@ export const startNodeHttpServer = (
           return respond(200, { runs });
         }
 
-        // Knowledge items update
+        // Knowledge items update/delete
         const knowledgeItemMatch = path.match(/^\/api\/v1\/knowledge-items\/([^/]+)$/);
         if (method === "PATCH" && knowledgeItemMatch) { const body = await parseJsonBody(req); const r = await configCrud.updateKnowledgeItem(knowledgeItemMatch[1], body as any); return respond(r.status, r.body); }
+        if (method === "DELETE" && knowledgeItemMatch) { const r = await configCrud.deleteKnowledgeItem(knowledgeItemMatch[1]); return respond(r.status, r.body); }
+
+        // --- Audit Trail ---
+        if (method === "GET" && path === "/api/v1/config/audit-trail") {
+          const q = Object.fromEntries(url.searchParams.entries());
+          const r = await configCrud.listAuditTrail({
+            limit: q.limit ? Number(q.limit) : undefined,
+            offset: q.offset ? Number(q.offset) : undefined,
+            action: q.action || undefined,
+            entity_type: q.entity_type || undefined,
+            actor_id: q.actor_id || undefined,
+            from: q.from || undefined,
+            to: q.to || undefined,
+          });
+          return respond(r.status, r.body);
+        }
+        if (method === "GET" && path === "/api/v1/config/audit-actions") {
+          const r = await configCrud.getAuditActions();
+          return respond(r.status, r.body);
+        }
+        if (method === "GET" && path === "/api/v1/config/audit-entity-types") {
+          const r = await configCrud.getAuditEntityTypes();
+          return respond(r.status, r.body);
+        }
 
         // PATCH/DELETE routes for gate-policies, resources, services, mappings
         const gatePolicyDeleteMatch = path.match(/^\/api\/v1\/governance\/gate-policies\/([^/]+)$/);
@@ -1115,9 +1687,11 @@ export const startNodeHttpServer = (
         }
         if (method === "GET" && path === "/api/v1/config/token-usage/logs") {
           const limit = url.searchParams.get("limit") ? Number(url.searchParams.get("limit")) : undefined;
+          const offset = url.searchParams.get("offset") ? Number(url.searchParams.get("offset")) : undefined;
           const feature = url.searchParams.get("feature") ?? undefined;
           const model = url.searchParams.get("model") ?? undefined;
-          const r = await configCrud.listTokenUsageLogs({ limit, feature, model });
+          const provider = url.searchParams.get("provider") ?? undefined;
+          const r = await configCrud.listTokenUsageLogs({ limit, offset, feature, model, provider });
           return respond(r.status, r.body);
         }
 

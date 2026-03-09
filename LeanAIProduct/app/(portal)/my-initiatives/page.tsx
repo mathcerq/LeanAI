@@ -10,10 +10,11 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { useEpics } from "@/features/epics/useEpics";
 import { portalApi } from "@/lib/api/portal-api";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { mockTaxonomy } from "@/lib/api/mock-adapters";
 import { useFiltersStore } from "@/stores/filters-store";
+import type { CreateEpicInput } from "@/types/epic";
 
 interface ImagePreview {
   file: File;
@@ -27,7 +28,15 @@ export default function MyInitiativesPage() {
 }
 
 function MyInitiativesContent() {
-  const { epicsQuery, createEpicMutation } = useEpics();
+  const queryClient = useQueryClient();
+  const epicsQuery = useQuery({ queryKey: ["my-epics"], queryFn: portalApi.getMyEpics });
+  const createEpicMutation = useMutation({
+    mutationFn: (payload: CreateEpicInput) => portalApi.createEpic(payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["my-epics"] });
+      queryClient.invalidateQueries({ queryKey: ["epics"] });
+    },
+  });
   const searchParams = useSearchParams();
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState(emptyForm);
@@ -116,7 +125,7 @@ function MyInitiativesContent() {
       <div className="portal-grid">
         <PageHeader
           title="My Initiatives"
-          description="Create and manage initiatives with table and kanban views."
+          description="Your initiatives — create and manage with table and kanban views."
           howItWorksKey="my-initiatives"
           actions={
             <>

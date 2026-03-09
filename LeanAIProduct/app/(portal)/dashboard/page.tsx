@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ApprovalsWidget } from "@/components/dashboard/ApprovalsWidget";
 import { KpiCard } from "@/components/dashboard/KpiCard";
-import { RecentInitiativesTable } from "@/components/dashboard/RecentInitiativesTable";
+import { InitiativesSummaryChart } from "@/components/dashboard/InitiativesSummaryChart";
 import { RevenuePipelineChart } from "@/components/dashboard/RevenuePipelineChart";
+import { StageScoresChart } from "@/components/dashboard/StageScoresChart";
 import { StagePipelineCards } from "@/components/dashboard/StagePipelineCards";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ErrorState } from "@/components/shared/ErrorState";
@@ -15,8 +17,11 @@ import { mockApprovalQueue } from "@/lib/api/mock-adapters";
 import { RoleGuard } from "@/components/layout/RoleGuard";
 
 export default function DashboardPage() {
+  const router = useRouter();
   const { outcomesQuery, healthQuery } = useDashboardSummary();
   const { epicsQuery } = useEpics();
+  const [stageFilter, setStageFilter] = useState<string | null>(null);
+  const [initiativeStageFilter, setInitiativeStageFilter] = useState<string | null>(null);
 
   const revenueByStage = useMemo(() => {
     const dist = outcomesQuery.data?.stageDistribution ?? {};
@@ -33,7 +38,7 @@ export default function DashboardPage() {
           title="Dashboard"
           description="Portfolio overview for product initiatives with AI-powered governance insights."
           howItWorksKey="dashboard"
-          actions={<button className="btn btn-primary">Open AI Advisor</button>}
+          actions={<button className="btn btn-primary" onClick={() => router.push("/ai-advisor")}>Open AI Advisor</button>}
         />
 
         {(outcomesQuery.isLoading || epicsQuery.isLoading) && <LoadingState message="Loading dashboard data..." />}
@@ -58,9 +63,18 @@ export default function DashboardPage() {
             </div>
 
             <StagePipelineCards stageDistribution={outcomesQuery.data.stageDistribution} />
-            <RevenuePipelineChart data={revenueByStage} />
-            <ApprovalsWidget items={mockApprovalQueue(epicsQuery.data)} />
-            <RecentInitiativesTable epics={epicsQuery.data} />
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              <RevenuePipelineChart data={revenueByStage} onStageSelect={setStageFilter} />
+              <InitiativesSummaryChart epics={epicsQuery.data} onStageSelect={setInitiativeStageFilter} />
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              <ApprovalsWidget items={mockApprovalQueue(epicsQuery.data)} stageFilter={stageFilter} />
+              {initiativeStageFilter && (
+                <StageScoresChart epics={epicsQuery.data} selectedStage={initiativeStageFilter} />
+              )}
+            </div>
           </>
         )}
       </div>

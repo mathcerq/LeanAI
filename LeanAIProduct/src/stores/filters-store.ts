@@ -11,6 +11,8 @@ interface FiltersStoreState {
   aiScoreMin: number;
   approvalStatus: string;
   listView: "table" | "kanban";
+  scope: "mine" | "all";
+  showFilters: boolean;
   setField: <K extends keyof Omit<FiltersStoreState, "setField" | "reset">>(key: K, value: FiltersStoreState[K]) => void;
   reset: () => void;
 }
@@ -23,7 +25,9 @@ const initialState = {
   stage: "",
   aiScoreMin: 0,
   approvalStatus: "",
-  listView: "table" as const,
+  listView: "kanban" as const,
+  scope: "mine" as const,
+  showFilters: false,
 };
 
 export const useFiltersStore = create<FiltersStoreState>((set) => ({

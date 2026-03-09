@@ -13,5 +13,6 @@ export interface KnowledgeItem {
   title: string;
   content: string;
   source?: string;
+  tags?: string[];
   createdAt: Timestamp;
 }

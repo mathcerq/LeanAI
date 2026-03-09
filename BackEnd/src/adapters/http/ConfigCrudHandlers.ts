@@ -52,17 +52,89 @@ export class ConfigCrudHandlers {
 
   // --- Knowledge Items ---
 
-  async updateKnowledgeItem(id: string, body: { title?: string; content?: string; source?: string }): Promise<HttpResponse> {
+  /** Sync a knowledge item to the document indexing pipeline (best-effort) */
+  async syncKnowledgeItemToIndex(itemId: string): Promise<void> {
+    try {
+      const { rows } = await this.db.query(`SELECT id, title, content, source FROM knowledge_items WHERE id = $1`, [itemId]);
+      if (rows.length === 0) return;
+      const item = rows[0];
+      const docRef = `ki-${itemId}`;
+
+      // Check if a linked document already exists
+      const { rows: existing } = await this.db.query(
+        `SELECT id FROM knowledge_documents WHERE title = $1 AND source = 'knowledge-item'`,
+        [docRef],
+      );
+
+      if (existing.length > 0) {
+        // Update existing document content
+        const docId = existing[0].id;
+        await this.db.query(
+          `UPDATE knowledge_documents SET content_text = $1, file_size = $2 WHERE id = $3`,
+          [`${item.title}\n\n${item.content}`, (item.title + item.content).length, docId],
+        );
+        // Re-index if it was previously indexed
+        const { rows: docRows } = await this.db.query(`SELECT index_id FROM knowledge_documents WHERE id = $1`, [docId]);
+        if (docRows[0]?.index_id) {
+          await this.indexing.indexDocument(docId, docRows[0].index_id);
+        }
+      } else {
+        // Create new document linked to this knowledge item
+        const docId = randomUUID();
+        const contentText = `${item.title}\n\n${item.content}`;
+
+        // Find default index (first available)
+        const { rows: indices } = await this.db.query(`SELECT id FROM knowledge_indices ORDER BY created_at LIMIT 1`);
+        const indexId = indices[0]?.id ?? null;
+
+        await this.db.query(
+          `INSERT INTO knowledge_documents (id, title, source, content_text, file_size, index_id, status)
+           VALUES ($1, $2, 'knowledge-item', $3, $4, $5, 'UPLOADED')`,
+          [docId, docRef, contentText, contentText.length, indexId],
+        );
+
+        // Auto-index if an index exists
+        if (indexId) {
+          await this.indexing.indexDocument(docId, indexId);
+        }
+      }
+    } catch {
+      // Best-effort: don't fail the main operation if indexing fails
+    }
+  }
+
+  async updateKnowledgeItem(id: string, body: { title?: string; content?: string; source?: string; tags?: string[] }): Promise<HttpResponse> {
     const sets: string[] = [];
     const vals: unknown[] = [];
     let idx = 1;
     if (body.title !== undefined) { sets.push(`title = $${idx++}`); vals.push(body.title); }
     if (body.content !== undefined) { sets.push(`content = $${idx++}`); vals.push(body.content); }
     if (body.source !== undefined) { sets.push(`source = $${idx++}`); vals.push(body.source); }
+    if (body.tags !== undefined) { sets.push(`tags = $${idx++}`); vals.push(JSON.stringify(body.tags)); }
     if (sets.length === 0) return { status: 200, body: { message: "nothing to update" } };
     vals.push(id);
     await this.db.query(`UPDATE knowledge_items SET ${sets.join(", ")} WHERE id = $${idx}`, vals);
+
+    // Sync to indexing pipeline
+    await this.syncKnowledgeItemToIndex(id);
+
     return { status: 200, body: { message: "updated" } };
+  }
+
+  async deleteKnowledgeItem(id: string): Promise<HttpResponse> {
+    // Also remove linked document
+    const docRef = `ki-${id}`;
+    const { rows } = await this.db.query(
+      `SELECT id FROM knowledge_documents WHERE title = $1 AND source = 'knowledge-item'`,
+      [docRef],
+    );
+    if (rows.length > 0) {
+      const docId = rows[0].id;
+      await this.db.query(`DELETE FROM knowledge_chunks WHERE document_id = $1`, [docId]);
+      await this.db.query(`DELETE FROM knowledge_documents WHERE id = $1`, [docId]);
+    }
+    await this.db.query(`DELETE FROM knowledge_items WHERE id = $1`, [id]);
+    return { status: 200, body: { message: "deleted" } };
   }
 
   // --- Skills ---
@@ -168,6 +240,58 @@ export class ConfigCrudHandlers {
   async deleteCapability(id: string): Promise<HttpResponse> {
     await this.db.query(`DELETE FROM capabilities WHERE id = $1`, [id]);
     return { status: 200, body: { message: "deleted" } };
+  }
+
+  // --- Journey Stages ---
+
+  async listJourneyStages(): Promise<HttpResponse> {
+    const { rows } = await this.db.query(`SELECT * FROM journey_stages ORDER BY stage_order`);
+    return { status: 200, body: rows };
+  }
+
+  async createJourneyStage(body: { name: string; display_name: string; description?: string; stage_order?: number; color?: string; icon?: string }): Promise<HttpResponse> {
+    const id = randomUUID();
+    // If no order specified, put at end
+    let order = body.stage_order;
+    if (order === undefined) {
+      const { rows } = await this.db.query(`SELECT COALESCE(MAX(stage_order), 0) + 1 AS next_order FROM journey_stages`);
+      order = rows[0].next_order;
+    }
+    await this.db.query(
+      `INSERT INTO journey_stages (id, name, display_name, description, stage_order, color, icon) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [id, body.name, body.display_name, body.description ?? "", order, body.color ?? "#71717A", body.icon ?? ""],
+    );
+    return { status: 201, body: { id, name: body.name, display_name: body.display_name, description: body.description ?? "", stage_order: order, color: body.color ?? "#71717A", icon: body.icon ?? "", is_enabled: true } };
+  }
+
+  async updateJourneyStage(id: string, body: { display_name?: string; description?: string; stage_order?: number; color?: string; icon?: string; is_enabled?: boolean; kb_query?: string }): Promise<HttpResponse> {
+    const sets: string[] = [];
+    const vals: unknown[] = [];
+    let idx = 1;
+    if (body.display_name !== undefined) { sets.push(`display_name = $${idx++}`); vals.push(body.display_name); }
+    if (body.description !== undefined) { sets.push(`description = $${idx++}`); vals.push(body.description); }
+    if (body.stage_order !== undefined) { sets.push(`stage_order = $${idx++}`); vals.push(body.stage_order); }
+    if (body.color !== undefined) { sets.push(`color = $${idx++}`); vals.push(body.color); }
+    if (body.icon !== undefined) { sets.push(`icon = $${idx++}`); vals.push(body.icon); }
+    if (body.is_enabled !== undefined) { sets.push(`is_enabled = $${idx++}`); vals.push(body.is_enabled); }
+    if (body.kb_query !== undefined) { sets.push(`kb_query = $${idx++}`); vals.push(body.kb_query); }
+    if (sets.length === 0) return { status: 200, body: { message: "nothing to update" } };
+    sets.push(`updated_at = now()`);
+    vals.push(id);
+    await this.db.query(`UPDATE journey_stages SET ${sets.join(", ")} WHERE id = $${idx}`, vals);
+    return { status: 200, body: { message: "updated" } };
+  }
+
+  async deleteJourneyStage(id: string): Promise<HttpResponse> {
+    await this.db.query(`DELETE FROM journey_stages WHERE id = $1`, [id]);
+    return { status: 200, body: { message: "deleted" } };
+  }
+
+  async reorderJourneyStages(body: { order: { id: string; stage_order: number }[] }): Promise<HttpResponse> {
+    for (const item of body.order) {
+      await this.db.query(`UPDATE journey_stages SET stage_order = $1, updated_at = now() WHERE id = $2`, [item.stage_order, item.id]);
+    }
+    return { status: 200, body: { message: "reordered" } };
   }
 
   // --- Workflow Transitions ---
@@ -283,19 +407,47 @@ export class ConfigCrudHandlers {
   // --- Knowledge Documents ---
 
   async listKnowledgeDocuments(): Promise<HttpResponse> {
-    const { rows } = await this.db.query(`SELECT * FROM knowledge_documents ORDER BY created_at DESC`);
+    const { rows } = await this.db.query(`
+      SELECT d.*, COALESCE(c.cnt, 0)::int AS chunk_count
+      FROM knowledge_documents d
+      LEFT JOIN (SELECT document_id, COUNT(*) AS cnt FROM knowledge_chunks GROUP BY document_id) c
+        ON c.document_id = d.id
+      ORDER BY d.created_at DESC
+    `);
     return { status: 200, body: rows };
   }
 
-  async createKnowledgeDocument(body: { title: string; source?: string; file_size?: number; content_text?: string; index_id?: string }): Promise<HttpResponse> {
+  /** Extract text from a base64-encoded PDF */
+  private async extractPdfText(base64: string): Promise<string> {
+    const pdfParse = (await import("pdf-parse")).default;
+    const buffer = Buffer.from(base64, "base64");
+    const result = await pdfParse(buffer);
+    return result.text;
+  }
+
+  /** Resolve content_text from either plain text or base64 PDF */
+  private async resolveContent(body: { content_text?: string; content_base64?: string; file_type?: string }): Promise<string | null> {
+    if (body.content_text) return body.content_text;
+    if (body.content_base64) {
+      const isPdf = body.file_type === "application/pdf" || body.file_type?.endsWith(".pdf");
+      if (isPdf) return this.extractPdfText(body.content_base64);
+      // For other binary files, try decoding as UTF-8
+      return Buffer.from(body.content_base64, "base64").toString("utf-8");
+    }
+    return null;
+  }
+
+  async createKnowledgeDocument(body: { title: string; source?: string; file_size?: number; content_text?: string; content_base64?: string; file_type?: string; index_id?: string }): Promise<HttpResponse> {
     const id = randomUUID();
+    const contentText = await this.resolveContent(body);
+
     await this.db.query(
       `INSERT INTO knowledge_documents (id, title, source, file_size, content_text, index_id, status) VALUES ($1, $2, $3, $4, $5, $6, 'UPLOADED')`,
-      [id, body.title, body.source ?? "", body.file_size ?? 0, body.content_text ?? null, body.index_id ?? null],
+      [id, body.title, body.source ?? "", body.file_size ?? (contentText?.length ?? 0), contentText, body.index_id ?? null],
     );
 
     // Auto-index if both content and index_id provided
-    if (body.content_text && body.index_id) {
+    if (contentText && body.index_id) {
       try {
         const result = await this.indexing.indexDocument(id, body.index_id);
         return { status: 201, body: { id, title: body.title, status: result.status, chunks: result.chunks } };
@@ -573,10 +725,12 @@ export class ConfigCrudHandlers {
 
   // --- Document Indexing Pipeline ---
 
-  async uploadDocumentContent(id: string, body: { content_text: string; index_id?: string }): Promise<HttpResponse> {
+  async uploadDocumentContent(id: string, body: { content_text?: string; content_base64?: string; file_type?: string; index_id?: string }): Promise<HttpResponse> {
+    const contentText = await this.resolveContent(body);
+    if (!contentText) return { status: 400, body: { message: "No content provided" } };
     await this.db.query(
-      `UPDATE knowledge_documents SET content_text = $1 WHERE id = $2`,
-      [body.content_text, id],
+      `UPDATE knowledge_documents SET content_text = $1, file_size = $2 WHERE id = $3`,
+      [contentText, contentText.length, id],
     );
     // If index_id provided, auto-trigger indexing
     if (body.index_id) {
@@ -615,9 +769,9 @@ export class ConfigCrudHandlers {
 
   // --- Agent Chat ---
 
-  async agentChat(body: { message: string; conversation_id?: string; history?: ConversationMessage[] }): Promise<HttpResponse> {
+  async agentChat(body: { message: string; conversation_id?: string; history?: ConversationMessage[]; epic_id?: string; user_id?: string }): Promise<HttpResponse> {
     try {
-      const result = await this.agent.chat(body.message, body.conversation_id, body.history);
+      const result = await this.agent.chat(body.message, body.conversation_id, body.history, body.epic_id, body.user_id);
       return { status: 200, body: result };
     } catch (err) {
       return { status: 422, body: { message: err instanceof Error ? err.message : "Agent chat failed" } };
@@ -846,24 +1000,37 @@ export class ConfigCrudHandlers {
     };
   }
 
-  async listTokenUsageLogs(query?: { limit?: number; feature?: string; model?: string }): Promise<HttpResponse> {
+  async listTokenUsageLogs(query?: { limit?: number; offset?: number; feature?: string; model?: string; provider?: string }): Promise<HttpResponse> {
     const limit = Math.min(query?.limit ?? 100, 500);
+    const offset = query?.offset ?? 0;
     const conditions: string[] = [];
     const vals: unknown[] = [];
     let idx = 1;
 
-    if (query?.feature) { conditions.push(`feature = $${idx++}`); vals.push(query.feature); }
-    if (query?.model) { conditions.push(`model = $${idx++}`); vals.push(query.model); }
+    if (query?.feature) { conditions.push(`feature ILIKE $${idx++}`); vals.push(`%${query.feature}%`); }
+    if (query?.model) { conditions.push(`model ILIKE $${idx++}`); vals.push(`%${query.model}%`); }
+    if (query?.provider) { conditions.push(`provider ILIKE $${idx++}`); vals.push(`%${query.provider}%`); }
 
     const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-    vals.push(limit);
 
-    const { rows } = await this.db.query(
-      `SELECT id, feature, model, provider, prompt_tokens, completion_tokens, total_tokens, cost_usd, epic_id, document_id, created_at
-       FROM llm_usage_logs ${where} ORDER BY created_at DESC LIMIT $${idx}`,
-      vals,
-    );
-    return { status: 200, body: rows };
+    const [dataResult, countResult] = await Promise.all([
+      this.db.query(
+        `SELECT id, feature, model, provider, prompt_tokens, completion_tokens, total_tokens, cost_usd, epic_id, document_id, created_at
+         FROM llm_usage_logs ${where} ORDER BY created_at DESC LIMIT $${idx} OFFSET $${idx + 1}`,
+        [...vals, limit, offset],
+      ),
+      this.db.query(`SELECT COUNT(*) AS total FROM llm_usage_logs ${where}`, vals),
+    ]);
+
+    return {
+      status: 200,
+      body: {
+        items: dataResult.rows,
+        total: Number(countResult.rows[0]?.total ?? 0),
+        limit,
+        offset,
+      },
+    };
   }
 
   // --- LLM Pricing Config ---
@@ -907,10 +1074,14 @@ export class ConfigCrudHandlers {
   // --- User-Scoped Endpoints (Product Portal) ---
 
   async getUserEpics(userId: string): Promise<HttpResponse> {
+    // Look up user name for owner matching (owner is stored as name, not UUID)
+    const { rows: userRows } = await this.db.query(`SELECT name FROM users WHERE id = $1`, [userId]);
+    const userName = userRows[0]?.name as string | undefined;
+
     const { rows } = await this.db.query(
-      `SELECT id, title, description, stage, maturity_score, created_at, updated_at
-       FROM epics WHERE created_by = $1 ORDER BY updated_at DESC`,
-      [userId],
+      `SELECT id, title, description, stage, maturity_score, owner, created_at, updated_at
+       FROM epics WHERE created_by = $1 OR owner = $2 ORDER BY updated_at DESC`,
+      [userId, userName ?? ""],
     );
     return { status: 200, body: rows };
   }
@@ -1017,6 +1188,65 @@ export class ConfigCrudHandlers {
         },
       },
     };
+  }
+
+  // --- Audit Trail ---
+
+  async listAuditTrail(query?: { limit?: number; offset?: number; action?: string; entity_type?: string; actor_id?: string; from?: string; to?: string }): Promise<HttpResponse> {
+    const limit = Math.min(query?.limit ?? 50, 500);
+    const offset = query?.offset ?? 0;
+    const conditions: string[] = [];
+    const vals: unknown[] = [];
+    let idx = 1;
+
+    if (query?.action) { conditions.push(`action = $${idx++}`); vals.push(query.action); }
+    if (query?.entity_type) { conditions.push(`entity_type = $${idx++}`); vals.push(query.entity_type); }
+    if (query?.actor_id) { conditions.push(`actor_id = $${idx++}`); vals.push(query.actor_id); }
+    if (query?.from) { conditions.push(`created_at >= $${idx++}`); vals.push(query.from); }
+    if (query?.to) { conditions.push(`created_at <= $${idx++}`); vals.push(query.to); }
+
+    const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+
+    const [dataResult, countResult] = await Promise.all([
+      this.db.query(
+        `SELECT id, actor_id, actor_name, action, entity_type, entity_id, entity_name, details, ip_address, created_at
+         FROM audit_trail ${where} ORDER BY created_at DESC LIMIT $${idx} OFFSET $${idx + 1}`,
+        [...vals, limit, offset],
+      ),
+      this.db.query(`SELECT COUNT(*) AS total FROM audit_trail ${where}`, vals),
+    ]);
+
+    return {
+      status: 200,
+      body: {
+        items: dataResult.rows,
+        total: Number(countResult.rows[0]?.total ?? 0),
+        limit,
+        offset,
+      },
+    };
+  }
+
+  async getAuditActions(): Promise<HttpResponse> {
+    const { rows } = await this.db.query(
+      `SELECT DISTINCT action FROM audit_trail ORDER BY action`,
+    );
+    return { status: 200, body: rows.map((r: { action: string }) => r.action) };
+  }
+
+  async getAuditEntityTypes(): Promise<HttpResponse> {
+    const { rows } = await this.db.query(
+      `SELECT DISTINCT entity_type FROM audit_trail ORDER BY entity_type`,
+    );
+    return { status: 200, body: rows.map((r: { entity_type: string }) => r.entity_type) };
+  }
+
+  async recordAudit(entry: { actor_id?: string; actor_name?: string; action: string; entity_type: string; entity_id?: string; entity_name?: string; details?: Record<string, unknown>; ip_address?: string }): Promise<void> {
+    await this.db.query(
+      `INSERT INTO audit_trail (actor_id, actor_name, action, entity_type, entity_id, entity_name, details, ip_address)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [entry.actor_id ?? null, entry.actor_name ?? null, entry.action, entry.entity_type, entry.entity_id ?? null, entry.entity_name ?? null, JSON.stringify(entry.details ?? {}), entry.ip_address ?? null],
+    );
   }
 
   // --- System Metrics ---

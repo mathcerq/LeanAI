@@ -8,6 +8,8 @@ import {
   type RecordResourceAccessPayload,
   type RegisterResourcePayload,
   type RegisterServicePayload,
+  type RegisteredResource,
+  type RegisteredService,
 } from "@/lib/api/leanai";
 import { RuntimeCard, RuntimeError, RuntimeLoading } from "@/components/module/runtime/RuntimeHelpers";
 
@@ -58,6 +60,7 @@ export const ResourceRegistryRuntimePanel = ({ path }: { path: string }) => {
   const selectedPath = path as ResourcePath;
   const queryClient = useQueryClient();
 
+  // --- Create form state ---
   const [resourceForm, setResourceForm] = useState<RegisterResourcePayload>(defaultResource);
   const [serviceForm, setServiceForm] = useState<RegisterServicePayload>(defaultService);
   const [mappingForm, setMappingForm] = useState<LinkServiceResourcePayload>(defaultMapping);
@@ -65,6 +68,15 @@ export const ResourceRegistryRuntimePanel = ({ path }: { path: string }) => {
   const [connectionProbeUrl, setConnectionProbeUrl] = useState(defaultResource.base_url);
   const [connectionResult, setConnectionResult] = useState<string>("");
 
+  // --- Inline editing state ---
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editResourceDraft, setEditResourceDraft] = useState<Partial<RegisterResourcePayload & { status: string }>>({});
+  const [editServiceDraft, setEditServiceDraft] = useState<Partial<RegisterServicePayload>>({});
+
+  // --- Delete confirmation state ---
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  // --- Queries ---
   const resourcesQuery = useQuery({ queryKey: ["resources"], queryFn: leanAiApi.listResources });
   const servicesQuery = useQuery({ queryKey: ["services"], queryFn: leanAiApi.listServices });
 
@@ -87,9 +99,28 @@ export const ResourceRegistryRuntimePanel = ({ path }: { path: string }) => {
     enabled: selectedPath === "/ai/resource-mapping",
   });
 
+  // --- Mutations ---
   const createResource = useMutation({
     mutationFn: leanAiApi.createResource,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["resources"] }),
+  });
+
+  const updateResource = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: Partial<RegisterResourcePayload & { status: string }> }) =>
+      leanAiApi.updateResource(id, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["resources"] });
+      setEditingId(null);
+      setEditResourceDraft({});
+    },
+  });
+
+  const deleteResource = useMutation({
+    mutationFn: leanAiApi.deleteResource,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["resources"] });
+      setConfirmDeleteId(null);
+    },
   });
 
   const createService = useMutation({
@@ -97,11 +128,38 @@ export const ResourceRegistryRuntimePanel = ({ path }: { path: string }) => {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["services"] }),
   });
 
+  const updateService = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: Partial<RegisterServicePayload> }) =>
+      leanAiApi.updateService(id, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["services"] });
+      setEditingId(null);
+      setEditServiceDraft({});
+    },
+  });
+
+  const deleteService = useMutation({
+    mutationFn: leanAiApi.deleteService,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["services"] });
+      setConfirmDeleteId(null);
+    },
+  });
+
   const createMapping = useMutation({
     mutationFn: leanAiApi.linkServiceResource,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["service-resources"] });
       queryClient.invalidateQueries({ queryKey: ["resource-access-logs"] });
+    },
+  });
+
+  const deleteMapping = useMutation({
+    mutationFn: leanAiApi.deleteMapping,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["service-resources"] });
+      queryClient.invalidateQueries({ queryKey: ["resource-access-logs"] });
+      setConfirmDeleteId(null);
     },
   });
 
@@ -120,9 +178,9 @@ export const ResourceRegistryRuntimePanel = ({ path }: { path: string }) => {
   const runConnectionTest = async () => {
     try {
       const url = new URL(connectionProbeUrl.trim());
-      setConnectionResult(`URL válida: ${url.origin}`);
+      setConnectionResult(`URL v\u00e1lida: ${url.origin}`);
     } catch {
-      setConnectionResult("URL inválida");
+      setConnectionResult("URL inv\u00e1lida");
       return;
     }
 
@@ -134,12 +192,56 @@ export const ResourceRegistryRuntimePanel = ({ path }: { path: string }) => {
     }
   };
 
+  // --- Helpers for inline editing ---
+  const startEditResource = (resource: RegisteredResource) => {
+    setEditingId(resource.id);
+    setConfirmDeleteId(null);
+    setEditResourceDraft({
+      name: resource.name,
+      type: resource.type,
+      base_url: resource.baseUrl,
+      auth_type: resource.authType,
+      description: resource.description ?? "",
+      status: resource.status,
+    });
+  };
+
+  const startEditService = (service: RegisteredService) => {
+    setEditingId(service.id);
+    setConfirmDeleteId(null);
+    setEditServiceDraft({
+      name: service.name,
+      description: service.description ?? "",
+      owner_team: service.ownerTeam ?? "",
+    });
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setEditResourceDraft({});
+    setEditServiceDraft({});
+  };
+
+  // --- Status badge helper ---
+  const statusBadge = (status: string) => {
+    const cls =
+      status === "ACTIVE" ? "badge badge-green"
+      : status === "INACTIVE" ? "badge badge-gray"
+      : "badge badge-red";
+    return <span className={cls}>{status}</span>;
+  };
+
+  // =============================================
+  // /ai/resources
+  // =============================================
   if (selectedPath === "/ai/resources") {
     return (
       <div className="space-y-6">
         <RuntimeCard title="Resource Table (real)">
           {resourcesQuery.isLoading && <RuntimeLoading message="Carregando recursos..." />}
           {resourcesQuery.isError && <RuntimeError message={(resourcesQuery.error as Error).message} />}
+          {deleteResource.isError && <RuntimeError message={(deleteResource.error as Error).message} />}
+          {updateResource.isError && <RuntimeError message={(updateResource.error as Error).message} />}
           {resourcesQuery.data && (
             <div className="overflow-x-auto rounded-lg border border-border">
               <table className="preview-table">
@@ -148,20 +250,145 @@ export const ResourceRegistryRuntimePanel = ({ path }: { path: string }) => {
                     <th>Name</th>
                     <th>Type</th>
                     <th>Base URL</th>
-                    <th>Auth</th>
+                    <th>Auth Type</th>
+                    <th>Description</th>
                     <th>Status</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {resourcesQuery.data.map((resource) => (
-                    <tr key={resource.id}>
-                      <td>{resource.name}</td>
-                      <td>{resource.type}</td>
-                      <td>{resource.baseUrl}</td>
-                      <td>{resource.authType}</td>
-                      <td>{resource.status}</td>
-                    </tr>
-                  ))}
+                  {resourcesQuery.data.map((resource) => {
+                    const isEditing = editingId === resource.id;
+                    const isConfirmingDelete = confirmDeleteId === resource.id;
+
+                    if (isEditing) {
+                      return (
+                        <tr key={resource.id}>
+                          <td>
+                            <input
+                              className="form-input"
+                              value={editResourceDraft.name ?? ""}
+                              onChange={(e) => setEditResourceDraft({ ...editResourceDraft, name: e.target.value })}
+                            />
+                          </td>
+                          <td>
+                            <select
+                              className="form-input"
+                              value={editResourceDraft.type ?? "LLM"}
+                              onChange={(e) =>
+                                setEditResourceDraft({ ...editResourceDraft, type: e.target.value as RegisterResourcePayload["type"] })
+                              }
+                            >
+                              <option value="LLM">LLM</option>
+                              <option value="PUBLIC_API">PUBLIC_API</option>
+                              <option value="PRIVATE_API">PRIVATE_API</option>
+                              <option value="WEBHOOK">WEBHOOK</option>
+                              <option value="VECTOR_DB">VECTOR_DB</option>
+                              <option value="OTHER">OTHER</option>
+                            </select>
+                          </td>
+                          <td>
+                            <input
+                              className="form-input"
+                              value={editResourceDraft.base_url ?? ""}
+                              onChange={(e) => setEditResourceDraft({ ...editResourceDraft, base_url: e.target.value })}
+                            />
+                          </td>
+                          <td>
+                            <select
+                              className="form-input"
+                              value={editResourceDraft.auth_type ?? "NONE"}
+                              onChange={(e) =>
+                                setEditResourceDraft({ ...editResourceDraft, auth_type: e.target.value as RegisterResourcePayload["auth_type"] })
+                              }
+                            >
+                              <option value="NONE">NONE</option>
+                              <option value="API_KEY">API_KEY</option>
+                              <option value="BEARER_TOKEN">BEARER_TOKEN</option>
+                              <option value="BASIC">BASIC</option>
+                              <option value="OAUTH2">OAUTH2</option>
+                              <option value="MTLS">MTLS</option>
+                              <option value="CUSTOM">CUSTOM</option>
+                            </select>
+                          </td>
+                          <td>
+                            <input
+                              className="form-input"
+                              value={editResourceDraft.description ?? ""}
+                              onChange={(e) => setEditResourceDraft({ ...editResourceDraft, description: e.target.value })}
+                            />
+                          </td>
+                          <td>
+                            <select
+                              className="form-input"
+                              value={editResourceDraft.status ?? "ACTIVE"}
+                              onChange={(e) => setEditResourceDraft({ ...editResourceDraft, status: e.target.value })}
+                            >
+                              <option value="ACTIVE">ACTIVE</option>
+                              <option value="INACTIVE">INACTIVE</option>
+                              <option value="DEPRECATED">DEPRECATED</option>
+                            </select>
+                          </td>
+                          <td>
+                            <div className="flex gap-2">
+                              <button
+                                className="btn btn-primary btn-sm"
+                                disabled={updateResource.isPending}
+                                onClick={() => updateResource.mutate({ id: resource.id, payload: editResourceDraft })}
+                              >
+                                {updateResource.isPending ? "Saving..." : "Save"}
+                              </button>
+                              <button className="btn btn-ghost btn-sm" onClick={cancelEdit}>
+                                Cancel
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    }
+
+                    return (
+                      <tr key={resource.id}>
+                        <td>{resource.name}</td>
+                        <td>{resource.type}</td>
+                        <td>{resource.baseUrl}</td>
+                        <td>{resource.authType}</td>
+                        <td>{resource.description ?? "-"}</td>
+                        <td>{statusBadge(resource.status)}</td>
+                        <td>
+                          {isConfirmingDelete ? (
+                            <div className="flex gap-2">
+                              <button
+                                className="btn btn-danger btn-sm"
+                                disabled={deleteResource.isPending}
+                                onClick={() => deleteResource.mutate(resource.id)}
+                              >
+                                {deleteResource.isPending ? "Deleting..." : "Confirm"}
+                              </button>
+                              <button className="btn btn-ghost btn-sm" onClick={() => setConfirmDeleteId(null)}>
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex gap-2">
+                              <button className="btn btn-ghost btn-sm" onClick={() => startEditResource(resource)}>
+                                Edit
+                              </button>
+                              <button
+                                className="btn btn-danger btn-sm"
+                                onClick={() => {
+                                  setConfirmDeleteId(resource.id);
+                                  setEditingId(null);
+                                }}
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -213,12 +440,17 @@ export const ResourceRegistryRuntimePanel = ({ path }: { path: string }) => {
     );
   }
 
+  // =============================================
+  // /ai/services
+  // =============================================
   if (selectedPath === "/ai/services") {
     return (
       <div className="space-y-6">
         <RuntimeCard title="Service Table (real)">
-          {servicesQuery.isLoading && <RuntimeLoading message="Carregando serviços..." />}
+          {servicesQuery.isLoading && <RuntimeLoading message="Carregando servi\u00e7os..." />}
           {servicesQuery.isError && <RuntimeError message={(servicesQuery.error as Error).message} />}
+          {deleteService.isError && <RuntimeError message={(deleteService.error as Error).message} />}
+          {updateService.isError && <RuntimeError message={(updateService.error as Error).message} />}
           {servicesQuery.data && (
             <div className="overflow-x-auto rounded-lg border border-border">
               <table className="preview-table">
@@ -227,16 +459,95 @@ export const ResourceRegistryRuntimePanel = ({ path }: { path: string }) => {
                     <th>Name</th>
                     <th>Owner Team</th>
                     <th>Description</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {servicesQuery.data.map((service) => (
-                    <tr key={service.id}>
-                      <td>{service.name}</td>
-                      <td>{service.ownerTeam ?? "-"}</td>
-                      <td>{service.description ?? "-"}</td>
-                    </tr>
-                  ))}
+                  {servicesQuery.data.map((service) => {
+                    const isEditing = editingId === service.id;
+                    const isConfirmingDelete = confirmDeleteId === service.id;
+
+                    if (isEditing) {
+                      return (
+                        <tr key={service.id}>
+                          <td>
+                            <input
+                              className="form-input"
+                              value={editServiceDraft.name ?? ""}
+                              onChange={(e) => setEditServiceDraft({ ...editServiceDraft, name: e.target.value })}
+                            />
+                          </td>
+                          <td>
+                            <input
+                              className="form-input"
+                              value={editServiceDraft.owner_team ?? ""}
+                              onChange={(e) => setEditServiceDraft({ ...editServiceDraft, owner_team: e.target.value })}
+                            />
+                          </td>
+                          <td>
+                            <input
+                              className="form-input"
+                              value={editServiceDraft.description ?? ""}
+                              onChange={(e) => setEditServiceDraft({ ...editServiceDraft, description: e.target.value })}
+                            />
+                          </td>
+                          <td>
+                            <div className="flex gap-2">
+                              <button
+                                className="btn btn-primary btn-sm"
+                                disabled={updateService.isPending}
+                                onClick={() => updateService.mutate({ id: service.id, payload: editServiceDraft })}
+                              >
+                                {updateService.isPending ? "Saving..." : "Save"}
+                              </button>
+                              <button className="btn btn-ghost btn-sm" onClick={cancelEdit}>
+                                Cancel
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    }
+
+                    return (
+                      <tr key={service.id}>
+                        <td>{service.name}</td>
+                        <td>{service.ownerTeam ?? "-"}</td>
+                        <td>{service.description ?? "-"}</td>
+                        <td>
+                          {isConfirmingDelete ? (
+                            <div className="flex gap-2">
+                              <button
+                                className="btn btn-danger btn-sm"
+                                disabled={deleteService.isPending}
+                                onClick={() => deleteService.mutate(service.id)}
+                              >
+                                {deleteService.isPending ? "Deleting..." : "Confirm"}
+                              </button>
+                              <button className="btn btn-ghost btn-sm" onClick={() => setConfirmDeleteId(null)}>
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex gap-2">
+                              <button className="btn btn-ghost btn-sm" onClick={() => startEditService(service)}>
+                                Edit
+                              </button>
+                              <button
+                                className="btn btn-danger btn-sm"
+                                onClick={() => {
+                                  setConfirmDeleteId(service.id);
+                                  setEditingId(null);
+                                }}
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -268,11 +579,15 @@ export const ResourceRegistryRuntimePanel = ({ path }: { path: string }) => {
     );
   }
 
+  // =============================================
+  // /ai/resource-mapping (default)
+  // =============================================
   return (
     <div className="space-y-6">
       {commonError && <RuntimeError message={commonError} />}
 
       <RuntimeCard title="Service Mapping Matrix (real)">
+        {deleteMapping.isError && <RuntimeError message={(deleteMapping.error as Error).message} />}
         <div className="grid gap-3 lg:grid-cols-[1fr_1fr_2fr_auto]">
           <select className="form-input" value={selectedServiceId} onChange={(e) => setMappingForm({ ...mappingForm, service_id: e.target.value })}>
             <option value="">Select service</option>
@@ -313,25 +628,53 @@ export const ResourceRegistryRuntimePanel = ({ path }: { path: string }) => {
                 <th>Resource ID</th>
                 <th>Purpose</th>
                 <th>Created</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {serviceResourcesQuery.isLoading ? (
                 <tr>
-                  <td colSpan={4}>Carregando mappings...</td>
+                  <td colSpan={5}>Carregando mappings...</td>
                 </tr>
               ) : serviceResourcesQuery.data && serviceResourcesQuery.data.length > 0 ? (
-                serviceResourcesQuery.data.map((mapping) => (
-                  <tr key={mapping.id}>
-                    <td className="font-mono text-xs">{mapping.serviceId}</td>
-                    <td className="font-mono text-xs">{mapping.resourceId}</td>
-                    <td>{mapping.purpose}</td>
-                    <td>{new Date(mapping.createdAt).toLocaleString()}</td>
-                  </tr>
-                ))
+                serviceResourcesQuery.data.map((mapping) => {
+                  const isConfirmingDelete = confirmDeleteId === mapping.id;
+
+                  return (
+                    <tr key={mapping.id}>
+                      <td className="font-mono text-xs">{mapping.serviceId}</td>
+                      <td className="font-mono text-xs">{mapping.resourceId}</td>
+                      <td>{mapping.purpose}</td>
+                      <td>{new Date(mapping.createdAt).toLocaleString()}</td>
+                      <td>
+                        {isConfirmingDelete ? (
+                          <div className="flex gap-2">
+                            <button
+                              className="btn btn-danger btn-sm"
+                              disabled={deleteMapping.isPending}
+                              onClick={() => deleteMapping.mutate(mapping.id)}
+                            >
+                              {deleteMapping.isPending ? "Deleting..." : "Confirm"}
+                            </button>
+                            <button className="btn btn-ghost btn-sm" onClick={() => setConfirmDeleteId(null)}>
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            className="btn btn-danger btn-sm"
+                            onClick={() => setConfirmDeleteId(mapping.id)}
+                          >
+                            Delete
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
               ) : (
                 <tr>
-                  <td colSpan={4}>Nenhum mapping encontrado para o serviço selecionado.</td>
+                  <td colSpan={5}>Nenhum mapping encontrado para o servi\u00e7o selecionado.</td>
                 </tr>
               )}
             </tbody>
@@ -347,7 +690,7 @@ export const ResourceRegistryRuntimePanel = ({ path }: { path: string }) => {
               ?? (recordAccess.error as Error | undefined)?.message
               ?? (serviceResourcesQuery.error as Error | undefined)?.message
               ?? (accessLogsQuery.error as Error | undefined)?.message
-              ?? "Falha de integração"
+              ?? "Falha de integra\u00e7\u00e3o"
             }
           />
         )}

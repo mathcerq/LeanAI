@@ -37,8 +37,15 @@ const mapEpic = (row: any): Epic => ({
   marketOpportunity: row.market_opportunity ?? undefined,
   customerProblem: row.customer_problem ?? undefined,
   strategyAlignment: row.strategy_alignment ?? undefined,
+  initiativeType: row.initiative_type ?? undefined,
+  targetMarket: row.target_market ?? undefined,
+  customerSegment: row.customer_segment ?? undefined,
+  countryRegion: row.country_region ?? undefined,
+  estimatedRevenue: row.estimated_revenue != null ? Number(row.estimated_revenue) : undefined,
+  competitors: row.competitors ?? undefined,
   stage: row.stage,
   maturityScore: Number(row.maturity_score),
+  owner: row.owner ?? undefined,
   createdBy: row.created_by,
   createdAt: new Date(row.created_at).toISOString(),
   updatedAt: new Date(row.updated_at).toISOString(),
@@ -87,6 +94,7 @@ const mapKnowledgeItem = (row: any): KnowledgeItem => ({
   title: row.title,
   content: row.content,
   source: row.source ?? undefined,
+  tags: Array.isArray(row.tags) ? row.tags : (typeof row.tags === "string" ? JSON.parse(row.tags) : []),
   createdAt: new Date(row.created_at).toISOString(),
 });
 
@@ -137,7 +145,11 @@ const mapGatePolicy = (row: any): GatePolicy => ({
   stage: row.stage,
   isEnabled: row.is_enabled,
   minMaturityScore: row.min_maturity_score !== null ? Number(row.min_maturity_score) : undefined,
-  requiredApprovalDepartments: (row.required_approval_departments ?? []) as ApprovalDepartment[],
+  requiredApprovalDepartments: (Array.isArray(row.required_approval_departments)
+    ? row.required_approval_departments
+    : typeof row.required_approval_departments === "string"
+      ? row.required_approval_departments.replace(/[{}]/g, "").split(",").filter(Boolean)
+      : []) as ApprovalDepartment[],
   requireAssessment: row.require_assessment,
   requireBusinessCaseArtifacts: row.require_business_case_artifacts,
   requireExecutiveDecision: row.require_executive_decision,
@@ -207,17 +219,25 @@ export class PostgresEpicRepository implements EpicRepositoryPort {
       `
       INSERT INTO epics (
         id, title, description, market_opportunity, customer_problem, strategy_alignment,
-        stage, maturity_score, created_by, created_at, updated_at
+        initiative_type, target_market, customer_segment, country_region, estimated_revenue, competitors,
+        stage, maturity_score, owner, created_by, created_at, updated_at
       )
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
       ON CONFLICT (id) DO UPDATE SET
         title = EXCLUDED.title,
         description = EXCLUDED.description,
         market_opportunity = EXCLUDED.market_opportunity,
         customer_problem = EXCLUDED.customer_problem,
         strategy_alignment = EXCLUDED.strategy_alignment,
+        initiative_type = EXCLUDED.initiative_type,
+        target_market = EXCLUDED.target_market,
+        customer_segment = EXCLUDED.customer_segment,
+        country_region = EXCLUDED.country_region,
+        estimated_revenue = EXCLUDED.estimated_revenue,
+        competitors = EXCLUDED.competitors,
         stage = EXCLUDED.stage,
         maturity_score = EXCLUDED.maturity_score,
+        owner = EXCLUDED.owner,
         updated_at = EXCLUDED.updated_at
       `,
       [
@@ -227,8 +247,15 @@ export class PostgresEpicRepository implements EpicRepositoryPort {
         epic.marketOpportunity ?? null,
         epic.customerProblem ?? null,
         epic.strategyAlignment ?? null,
+        epic.initiativeType ?? null,
+        epic.targetMarket ?? null,
+        epic.customerSegment ?? null,
+        epic.countryRegion ?? null,
+        epic.estimatedRevenue ?? null,
+        epic.competitors ?? [],
         epic.stage,
         epic.maturityScore,
+        epic.owner ?? null,
         epic.createdBy,
         epic.createdAt,
         epic.updatedAt,

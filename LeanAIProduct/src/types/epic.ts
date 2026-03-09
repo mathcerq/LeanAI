@@ -20,6 +20,7 @@ export interface Epic {
   countryRegion?: string;
   strategicObjective?: string;
   estimatedRevenue?: number;
+  competitors?: string[];
   stage: EpicStage;
   maturityScore?: number;
   owner?: string;

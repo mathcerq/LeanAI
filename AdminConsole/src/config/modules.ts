@@ -253,6 +253,12 @@ const specs: Record<string, RouteSpec> = {
     endpoints: ["GET /api/v1/config/branding", "PUT /api/v1/config/branding", "POST /api/v1/config/branding/logo"],
     components: ["BrandingSettings"],
   },
+  "/audit/trail": {
+    title: "Audit Trail",
+    module: "Audit",
+    endpoints: ["GET /api/v1/config/audit-trail"],
+    components: ["AuditTimeline", "AuditFilters"],
+  },
   "/system/logs": {
     title: "Logs",
     module: "System",

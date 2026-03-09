@@ -9,13 +9,13 @@ export type PortalRole =
   | "VIEWER";
 
 const routePermissions: Record<PortalRole, string[]> = {
-  PRODUCT_MANAGER: ["/dashboard", "/my-initiatives", "/epics", "/approval-center", "/initiative-board", "/analytics", "/ai-advisor"],
-  MARKETING_MANAGER: ["/dashboard", "/my-initiatives", "/epics", "/initiative-board", "/analytics", "/ai-advisor"],
+  PRODUCT_MANAGER: ["/dashboard", "/approval-center", "/epics", "/initiative-board", "/analytics", "/ai-advisor"],
+  MARKETING_MANAGER: ["/dashboard", "/approval-center", "/epics", "/initiative-board", "/analytics", "/ai-advisor"],
   FINANCE_ANALYST: ["/dashboard", "/approval-center", "/epics", "/initiative-board", "/analytics", "/ai-advisor"],
   REGULATORY_ANALYST: ["/dashboard", "/approval-center", "/epics", "/initiative-board", "/analytics", "/ai-advisor"],
   TECH_ARCHITECT: ["/dashboard", "/approval-center", "/epics", "/initiative-board", "/analytics", "/ai-advisor"],
   EXECUTIVE_APPROVER: ["/dashboard", "/approval-center", "/epics", "/initiative-board", "/analytics", "/ai-advisor"],
-  CONTRIBUTOR: ["/dashboard", "/my-initiatives", "/epics", "/initiative-board", "/ai-advisor"],
+  CONTRIBUTOR: ["/dashboard", "/approval-center", "/epics", "/initiative-board", "/ai-advisor"],
   VIEWER: ["/dashboard", "/initiative-board", "/analytics"],
 };
 

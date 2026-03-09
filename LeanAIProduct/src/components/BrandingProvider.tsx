@@ -45,15 +45,26 @@ function applyBranding(cfg: BrandingConfig) {
   const e = cfg.btn_gradient_end;
   const isGradient = s !== e;
 
+  // Button overrides
   root.style.setProperty("--brand-btn-bg", isGradient ? `linear-gradient(135deg, ${s}, ${e})` : s);
   root.style.setProperty("--brand-btn-bg-hover", isGradient ? `linear-gradient(135deg, ${e}, ${s})` : e);
   root.style.setProperty("--brand-btn-color-start", s);
   root.style.setProperty("--brand-btn-color-end", e);
   root.style.setProperty("--brand-btn-shadow", `0 4px 20px ${hexToRgba(s, 0.35)}`);
 
+  // Border overrides
   root.style.setProperty("--brand-border", cfg.border_color);
   root.style.setProperty("--brand-border-dim", hexToRgba(cfg.border_color, 0.32));
 
+  // Override design-system gold tokens so ALL components follow branding
+  root.style.setProperty("--lx-gold", s);
+  root.style.setProperty("--lx-gold-light", e);
+  root.style.setProperty("--lx-gold-dim", hexToRgba(s, 0.10));
+  root.style.setProperty("--lx-gold-glow", hexToRgba(s, 0.25));
+  root.style.setProperty("--lx-gold-border", hexToRgba(s, 0.32));
+  root.style.setProperty("--sh-gold", `0 4px 20px ${hexToRgba(s, 0.35)}`);
+
+  // Logo
   const darkLogo = resolveUrl(cfg.logo_url_dark || cfg.logo_url);
   const lightLogo = resolveUrl(cfg.logo_url_light || cfg.logo_url);
   if (darkLogo) root.setAttribute("data-brand-logo-dark", darkLogo);

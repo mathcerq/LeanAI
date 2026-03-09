@@ -42,6 +42,8 @@ services:
 
   api:
     image: ghcr.io/maxcardoso-git/leanai:latest
+    build:
+      context: ./BackEnd
     container_name: leanai-api
     depends_on:
       postgres:
@@ -83,6 +85,10 @@ services:
 
   admin-console:
     image: ghcr.io/maxcardoso-git/leanai-admin-console:latest
+    build:
+      context: ./AdminConsole
+      args:
+        NEXT_PUBLIC_API_BASE_URL: http://72.61.52.70:4010
     container_name: leanai-admin-console
     restart: unless-stopped
     environment:
@@ -93,6 +99,10 @@ services:
 
   product-portal:
     image: ghcr.io/maxcardoso-git/leanai-product-user-portal:latest
+    build:
+      context: ./LeanAIProduct
+      args:
+        NEXT_PUBLIC_API_BASE_URL: http://72.61.52.70:4010
     container_name: leanai-product-portal
     restart: unless-stopped
     environment:
@@ -103,4 +113,8 @@ services:
 
 volumes:
   postgres_data:
+    external: true
+    name: leanai_postgres_data
   api_uploads:
+    external: true
+    name: leanai_api_uploads

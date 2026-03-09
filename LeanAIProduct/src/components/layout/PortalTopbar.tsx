@@ -1,23 +1,31 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { usePortalStore } from "@/stores/portal-store";
-import type { PortalRole } from "@/lib/rbac/roles";
-
-const roles: PortalRole[] = [
-  "PRODUCT_MANAGER",
-  "MARKETING_MANAGER",
-  "FINANCE_ANALYST",
-  "REGULATORY_ANALYST",
-  "TECH_ARCHITECT",
-  "EXECUTIVE_APPROVER",
-  "CONTRIBUTOR",
-  "VIEWER",
-];
+import { useAuthStore } from "@/stores/auth-store";
 
 export const PortalTopbar = () => {
+  const router = useRouter();
   const setSidebarOpen = usePortalStore((s) => s.setSidebarOpen);
   const role = usePortalStore((s) => s.role);
-  const setRole = usePortalStore((s) => s.setRole);
+  const user = useAuthStore((s) => s.user);
+  const logout = useAuthStore((s) => s.logout);
+
+  const [isDark, setIsDark] = useState(true);
+
+  useEffect(() => {
+    const saved = localStorage.getItem("leanai-theme");
+    const dark = saved ? saved === "dark" : document.documentElement.classList.contains("dark");
+    setIsDark(dark);
+  }, []);
+
+  const toggleTheme = () => {
+    const next = !isDark;
+    setIsDark(next);
+    document.documentElement.classList.toggle("dark", next);
+    localStorage.setItem("leanai-theme", next ? "dark" : "light");
+  };
 
   return (
     <header className="portal-topbar px-4 md:px-6 flex items-center justify-between gap-4">
@@ -31,14 +39,29 @@ export const PortalTopbar = () => {
       <div className="flex items-center gap-3 w-full max-w-3xl justify-end">
         <input className="form-input max-w-md" placeholder="Search initiatives, artifacts, and approvals" />
         <button className="btn btn-ghost">Alerts</button>
-        <button className="btn btn-ghost">AI Advisor</button>
-        <select className="form-input max-w-[220px]" value={role} onChange={(e) => setRole(e.target.value as PortalRole)}>
-          {roles.map((item) => (
-            <option key={item} value={item}>
-              {item.replaceAll("_", " ")}
-            </option>
-          ))}
-        </select>
+        <span className="text-sm text-textDim">{role.replaceAll("_", " ")}</span>
+        {user && (
+          <button
+            className="btn btn-ghost text-sm"
+            onClick={() => router.push("/profile")}
+            title={user.email}
+          >
+            {user.name}
+          </button>
+        )}
+        <button
+          className="btn btn-ghost text-xs"
+          onClick={toggleTheme}
+          title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+        >
+          {isDark ? "Light" : "Dark"}
+        </button>
+        <button
+          className="btn btn-ghost text-red-400 hover:text-red-300"
+          onClick={() => { logout(); router.push("/login"); }}
+        >
+          Logout
+        </button>
       </div>
     </header>
   );

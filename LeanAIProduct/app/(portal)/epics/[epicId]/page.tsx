@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { AiAdvisorPanel } from "@/components/ai/AiAdvisorPanel";
 import { RoleGuard } from "@/components/layout/RoleGuard";
 import { AiInsightsPanel } from "@/components/workspace/AiInsightsPanel";
@@ -10,36 +11,30 @@ import { BusinessCaseForm } from "@/components/workspace/BusinessCaseForm";
 import { DecisionInsightsPanel } from "@/components/workspace/DecisionInsightsPanel";
 import { DocumentsPanel } from "@/components/workspace/DocumentsPanel";
 import { EpicHeader } from "@/components/workspace/EpicHeader";
-import { InitiativeParticipationPanel } from "@/components/workspace/InitiativeParticipationPanel";
+import { StageArtifactChecklist } from "@/components/workspace/StageArtifactChecklist";
 import { OverviewForm } from "@/components/workspace/OverviewForm";
 import { RecommendationsPanel } from "@/components/workspace/RecommendationsPanel";
 import { WorkspaceTabs } from "@/components/workspace/WorkspaceTabs";
 import { ActivityTimeline } from "@/components/workspace/ActivityTimeline";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
-import { useAiAnalysis } from "@/features/ai-analysis/useAiAnalysis";
-import { useBusinessCase } from "@/features/business-case/useBusinessCase";
 import { useDecisionIntelligence } from "@/features/decision-intelligence/useDecisionIntelligence";
 import { useEpicById } from "@/features/epics/useEpics";
 import { useGovernance } from "@/features/governance/useGovernance";
-import { useInitiativeBoard } from "@/features/initiative-board/useInitiativeBoard";
 import { mockApprovalQueue } from "@/lib/api/mock-adapters";
+import { portalApi } from "@/lib/api/portal-api";
 import { useWorkspaceStore } from "@/stores/workspace-store";
-import type { AiAssessment } from "@/types/analysis";
 
 export default function EpicWorkspacePage({ params }: { params: { epicId: string } }) {
+  const queryClient = useQueryClient();
   const selectedTab = useWorkspaceStore((s) => s.selectedTab);
-  const saveDraft = useWorkspaceStore((s) => s.saveDraft);
   const setUnsavedChanges = useWorkspaceStore((s) => s.setUnsavedChanges);
+  const [saving, setSaving] = useState(false);
+  const [saveMsg, setSaveMsg] = useState<string | null>(null);
 
   const epicQuery = useEpicById(params.epicId);
-  const { runAnalysisMutation } = useAiAnalysis();
-  const { generateBusinessCaseMutation } = useBusinessCase();
-  const { submitApprovalMutation, recordDecisionMutation } = useGovernance();
-  const { initiativesQuery, joinMutation } = useInitiativeBoard();
+  const { submitApprovalMutation } = useGovernance();
   const decision = useDecisionIntelligence(params.epicId);
-
-  const [assessment, setAssessment] = useState<AiAssessment | null>(null);
 
   const approvals = useMemo(() => {
     const epic = epicQuery.data;
@@ -67,18 +62,79 @@ export default function EpicWorkspacePage({ params }: { params: { epicId: string
                 defaultValues={{
                   initiativeName: epic.title,
                   description: epic.description,
+                  initiativeType: epic.initiativeType,
                   targetMarket: epic.targetMarket,
                   customerSegment: epic.customerSegment,
+                  countryRegion: epic.countryRegion,
                   strategicObjective: epic.strategyAlignment,
                   estimatedRevenue: epic.estimatedRevenue,
                   customerProblem: epic.customerProblem,
+                  competitors: epic.competitors,
                 }}
-                onSaveDraft={(values, files) => {
-                  saveDraft(epic.id, { ...values, fileCount: files.length });
-                  setUnsavedChanges(false);
+                saving={saving}
+                saveMsg={saveMsg}
+                currentStage={epic.stage}
+                onSaveDraft={async (values) => {
+                  setSaving(true);
+                  setSaveMsg(null);
+                  try {
+                    const payload = {
+                      title: values.initiativeName,
+                      description: values.description,
+                      strategy_alignment: values.strategicObjective,
+                      customer_problem: values.customerProblem,
+                      initiative_type: values.initiativeType,
+                      target_market: values.targetMarket,
+                      customer_segment: values.customerSegment,
+                      country_region: values.countryRegion,
+                      estimated_revenue: values.estimatedRevenue,
+                      competitors: values.competitors,
+                    };
+                    await portalApi.updateEpic(epic.id, payload);
+                    queryClient.invalidateQueries({ queryKey: ["epic", epic.id] });
+                    setUnsavedChanges(false);
+                    setSaveMsg("Rascunho salvo!");
+                    setTimeout(() => setSaveMsg(null), 3000);
+                  } catch {
+                    setSaveMsg("Erro ao salvar");
+                  } finally {
+                    setSaving(false);
+                  }
                 }}
-                onAdvance={(values, files) => {
-                  saveDraft(epic.id, { ...values, fileCount: files.length, action: "advance" });
+                onAdvance={async (values) => {
+                  setSaving(true);
+                  setSaveMsg(null);
+                  try {
+                    const payload = {
+                      title: values.initiativeName,
+                      description: values.description,
+                      market_opportunity: values.strategicObjective,
+                      strategy_alignment: values.strategicObjective,
+                      customer_problem: values.customerProblem,
+                      initiative_type: values.initiativeType,
+                      target_market: values.targetMarket,
+                      customer_segment: values.customerSegment,
+                      country_region: values.countryRegion,
+                      estimated_revenue: values.estimatedRevenue,
+                      competitors: values.competitors,
+                    };
+                    await portalApi.updateEpic(epic.id, payload);
+                    if (epic.stage === "IDEA") {
+                      await portalApi.structureEpic(epic.id, payload);
+                    } else {
+                      await portalApi.advanceEpic(epic.id);
+                    }
+                    queryClient.invalidateQueries({ queryKey: ["epic", epic.id] });
+                    queryClient.invalidateQueries({ queryKey: ["my-epics"] });
+                    queryClient.invalidateQueries({ queryKey: ["epics"] });
+                    setUnsavedChanges(false);
+                    setSaveMsg("Stage avançado!");
+                    setTimeout(() => setSaveMsg(null), 3000);
+                  } catch {
+                    setSaveMsg("Erro ao avançar");
+                  } finally {
+                    setSaving(false);
+                  }
                 }}
               />
             )}
@@ -98,28 +154,21 @@ export default function EpicWorkspacePage({ params }: { params: { epicId: string
                 ) : (
                   <AiScoreCards
                     cards={[
-                      { label: "Viability Score", value: assessment?.score ?? epic.maturityScore ?? 0, trend: "flat" },
-                      { label: "Risk Score", value: assessment ? Math.max(100 - assessment.score, 20) : 0, trend: "flat" },
-                      { label: "Confidence", value: assessment ? Math.min(assessment.score + 8, 95) : 0, trend: "flat" },
+                      { label: "Viability Score", value: epic.maturityScore ?? 0, trend: "flat" },
+                      { label: "Risk Score", value: 0, trend: "flat" },
+                      { label: "Confidence", value: 0, trend: "flat" },
                     ]}
                   />
                 )}
 
-                {/* Action Buttons */}
+                {/* Action Button */}
                 <div className="flex gap-2 flex-wrap">
                   <button
                     className="btn btn-primary"
                     disabled={decision.analyzeMutation.isPending}
                     onClick={() => decision.analyzeMutation.mutate()}
                   >
-                    {decision.analyzeMutation.isPending ? "Running Decision Analysis..." : "Run AI Analysis"}
-                  </button>
-                  <button
-                    className="btn btn-ghost"
-                    disabled={runAnalysisMutation.isPending}
-                    onClick={() => runAnalysisMutation.mutateAsync(epic.id).then(setAssessment).catch(() => {})}
-                  >
-                    {runAnalysisMutation.isPending ? "Running..." : "Legacy Assessment"}
+                    {decision.analyzeMutation.isPending ? "Running AI Analysis..." : "Run AI Analysis"}
                   </button>
                 </div>
 
@@ -180,7 +229,7 @@ export default function EpicWorkspacePage({ params }: { params: { epicId: string
                 )}
 
                 {/* Legacy Assessment Insights */}
-                {decision.insights.length === 0 && <AiInsightsPanel assessment={assessment ?? null} />}
+                {decision.insights.length === 0 && <AiInsightsPanel assessment={null} />}
 
                 {/* Evidence Used */}
                 {decision.scores && (
@@ -222,48 +271,25 @@ export default function EpicWorkspacePage({ params }: { params: { epicId: string
               </>
             )}
 
-            {selectedTab === "Business Case" && (
-              <BusinessCaseForm
-                onGenerate={() => generateBusinessCaseMutation.mutate(epic.id)}
-                onSubmitGovernance={() => {
-                  submitApprovalMutation.mutate({
-                    epicId: epic.id,
-                    department: "PRODUCT",
-                    status: "APPROVED",
-                    comments: "Ready for governance review",
-                  });
-                }}
-              />
-            )}
+            {selectedTab === "Business Case" && <BusinessCaseForm />}
 
-            {selectedTab === "Governance" && (
-              <ApprovalWorkflowPanel
-                approvals={approvals}
-                onApprove={(item) => submitApprovalMutation.mutate({ epicId: item.epicId, department: item.department, status: "APPROVED" })}
-                onReject={(item) => submitApprovalMutation.mutate({ epicId: item.epicId, department: item.department, status: "REJECTED" })}
-                onRequestChanges={(item) => submitApprovalMutation.mutate({ epicId: item.epicId, department: item.department, status: "REQUEST_CHANGES" })}
-              />
+            {selectedTab === "Documents" && (
+              <>
+                <DocumentsPanel epicId={epic.id} />
+                <StageArtifactChecklist epicId={epic.id} currentStage={epic.stage ?? "IDEA"} />
+                <ApprovalWorkflowPanel
+                  approvals={approvals}
+                  onApprove={(item) => submitApprovalMutation.mutate({ epicId: item.epicId, department: item.department, status: "APPROVED" })}
+                  onReject={(item) => submitApprovalMutation.mutate({ epicId: item.epicId, department: item.department, status: "REJECTED" })}
+                  onRequestChanges={(item) => submitApprovalMutation.mutate({ epicId: item.epicId, department: item.department, status: "REQUEST_CHANGES" })}
+                />
+              </>
             )}
-
-            {selectedTab === "Documents" && <DocumentsPanel />}
             {selectedTab === "Activity" && <ActivityTimeline />}
-
-            {selectedTab === "Initiative Board" && (
-              <InitiativeParticipationPanel
-                onJoin={(teamId, stage) => {
-                  const initiative = initiativesQuery.data?.find((item) => item.epicId === epic.id) ?? initiativesQuery.data?.[0];
-                  if (!initiative) {
-                    recordDecisionMutation.mutate({ epicId: epic.id, decision: "APPROVED", comments: "Published from portal workspace" });
-                    return;
-                  }
-                  joinMutation.mutate({ initiativeId: initiative.id, teamId, stage });
-                }}
-              />
-            )}
           </div>
 
-          {/* Right Panel: Decision Insights on AI Analysis tab, AI Advisor on other tabs */}
-          {selectedTab === "AI Analysis" ? (
+          {/* Right Panel: Decision Insights on AI Analysis tab, AI Advisor on Business Case & Documents */}
+          {selectedTab === "AI Analysis" && (
             <DecisionInsightsPanel
               scores={decision.scores}
               insights={decision.insights}
@@ -274,7 +300,8 @@ export default function EpicWorkspacePage({ params }: { params: { epicId: string
               artifactsCount={riskMeta?.riskMetadata?.heuristicFactors?.artifacts ?? 0}
               executionTimeMs={latestRun?.finishedAt && latestRun?.startedAt ? new Date(latestRun.finishedAt).getTime() - new Date(latestRun.startedAt).getTime() : undefined}
             />
-          ) : (
+          )}
+          {(selectedTab === "Business Case" || selectedTab === "Documents") && (
             <AiAdvisorPanel epicId={params.epicId} />
           )}
         </div>

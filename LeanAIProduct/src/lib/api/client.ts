@@ -15,6 +15,16 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   if (API_KEY && !headers.has("x-api-key")) {
     headers.set("x-api-key", API_KEY);
   }
+  // Inject JWT Bearer token from auth store if available
+  if (!headers.has("authorization") && typeof window !== "undefined") {
+    try {
+      const stored = localStorage.getItem("leanai-portal-auth");
+      if (stored) {
+        const token = JSON.parse(stored)?.state?.token;
+        if (token) headers.set("authorization", `Bearer ${token}`);
+      }
+    } catch { /* ignore */ }
+  }
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,

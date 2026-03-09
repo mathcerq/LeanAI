@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AiChatInput } from "@/components/ai/AiChatInput";
 import { AiChatMessage } from "@/components/ai/AiChatMessage";
 import { AiQuickActions } from "@/components/ai/AiQuickActions";
@@ -14,13 +14,6 @@ interface ChatMessage {
   content: string;
 }
 
-const quickActions = [
-  "Assess market viability",
-  "Evaluate regulatory risks",
-  "Generate business case",
-  "Compare with similar initiatives",
-];
-
 export const AiAdvisorPanel = ({ epicId }: { epicId?: string }) => {
   const assessmentQuery = useQuery({
     queryKey: ["epic-assessment", epicId],
@@ -29,104 +22,404 @@ export const AiAdvisorPanel = ({ epicId }: { epicId?: string }) => {
     retry: false,
   });
 
+  const queryClient = useQueryClient();
+
+  const epicQuery = useQuery({
+    queryKey: ["epic", epicId],
+    queryFn: () => portalApi.getEpicById(epicId!),
+    enabled: !!epicId,
+  });
+
+  // Journey stages & workflow transitions
+  const journeyQuery = useQuery({
+    queryKey: ["journey-stages"],
+    queryFn: portalApi.listJourneyStages,
+    staleTime: 10 * 60 * 1000,
+  });
+  const transitionsQuery = useQuery({
+    queryKey: ["workflow-transitions"],
+    queryFn: portalApi.listWorkflowTransitions,
+    staleTime: 10 * 60 * 1000,
+  });
+
+  // Load capabilities from DB
+  const capabilitiesQuery = useQuery({
+    queryKey: ["capabilities"],
+    queryFn: portalApi.listCapabilities,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // Build quick actions from DB capabilities
+  const quickActions = (capabilitiesQuery.data ?? []).map((cap) => cap.name);
+
   const [messages, setMessages] = useState<ChatMessage[]>([
-    { id: "m1", role: "assistant", content: "Hello! I can help you analyze and improve this initiative. Use the quick actions or ask me anything." },
+    { id: "m1", role: "assistant", content: "Olá! Sou seu AI Product Advisor. Selecione uma ação rápida abaixo ou me pergunte qualquer coisa sobre esta iniciativa." },
   ]);
 
   const [isProcessing, setIsProcessing] = useState(false);
+  const [conversationId, setConversationId] = useState<string | undefined>();
+  const chatEndRef = useRef<HTMLDivElement>(null);
 
-  const getContextualReply = (action: string): string => {
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, isProcessing]);
+
+  // Build context prefix so the agent knows which initiative we're discussing
+  const buildContextMessage = (userMessage: string): string => {
+    const epic = epicQuery.data;
     const assessment = assessmentQuery.data;
+
+    // Only add full context on first message of conversation
+    if (!conversationId) {
+      const parts = [
+        "[System: Always respond in Brazilian Portuguese (pt-BR). You are an AI Product Advisor for LeanAI. Use your available tools (capabilities, skills, knowledge_search, list_epics, get_epic_details, etc.) to provide data-driven answers.]",
+      ];
+      if (epic) {
+        parts.push(
+          `[Context: Initiative "${epic.title}" (ID: ${epic.id}) | Stage: ${epic.stage} | Owner: ${epic.owner ?? "N/A"}${
+            assessment ? ` | AI Score: ${assessment.score}` : ""
+          }${epic.description ? ` | Description: ${epic.description.slice(0, 300)}` : ""}]`
+        );
+
+        // Inject stage-aware KB search instruction
+        const currentStage = epic.stage ?? "IDEA";
+        const stageInfo = (journeyQuery.data ?? []).find((s) => s.name === currentStage);
+        if (stageInfo?.kb_query) {
+          parts.push(
+            `[KB Instruction: This initiative is at stage "${currentStage}". Proactively search the Knowledge Base using knowledge_search tool with query "${stageInfo.kb_query}" to enrich your answers with relevant organizational documents and policies for this stage.]`
+          );
+        }
+      }
+      parts.push(`\nPergunta: ${userMessage}`);
+      return parts.join("\n");
+    }
+    return userMessage;
+  };
+
+  const sendToAgent = async (userMessage: string) => {
+    setIsProcessing(true);
+    try {
+      const contextMessage = buildContextMessage(userMessage);
+      const result = await portalApi.agentChat(contextMessage, conversationId, epicId);
+      setConversationId(result.conversation_id);
+
+      // Format tool calls info if any
+      let reply = result.message;
+      if (result.tool_calls_made && result.tool_calls_made.length > 0) {
+        const toolNames = result.tool_calls_made.map((t) =>
+          t.replace(/^capability_/, "").replace(/^skill_/, "").replace(/_/g, " ")
+        );
+        reply += `\n\n_Ferramentas utilizadas: ${toolNames.join(", ")}_`;
+      }
+
+      setMessages((prev) => [
+        ...prev,
+        { id: `m-${Date.now()}-assistant`, role: "assistant", content: reply },
+      ]);
+    } catch (err) {
+      // Fallback to local assessment-based response if agent endpoint fails
+      const errorMsg = err instanceof Error ? err.message : "Erro desconhecido";
+      const fallback = getLocalFallback(userMessage, errorMsg);
+      setMessages((prev) => [
+        ...prev,
+        { id: `m-${Date.now()}-assistant`, role: "assistant", content: fallback },
+      ]);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const getLocalFallback = (action: string, errorDetail?: string): string => {
+    const assessment = assessmentQuery.data;
+
     if (!assessment) {
-      return "No AI assessment available yet. Run an AI analysis first to get contextual insights.";
+      return `Não foi possível conectar ao agente de IA${errorDetail ? ` (${errorDetail})` : ""}. Verifique se o recurso LLM (OpenAI) está configurado em AI Platform > Resources no Admin Console.`;
     }
 
     const findings = assessment.findings ?? [];
     const score = assessment.score;
 
-    switch (action) {
-      case "Assess market viability": {
-        const marketFindings = findings.filter((f) => f.domain === "MARKET");
-        if (marketFindings.length > 0) {
-          return `Market viability score: ${score}. Findings:\n${marketFindings.map((f) => `• [${f.severity}] ${f.finding}`).join("\n")}`;
-        }
-        return `Overall viability score is ${score}. No specific market findings were identified in the latest analysis.`;
-      }
-      case "Evaluate regulatory risks": {
-        const regFindings = findings.filter((f) => f.domain === "REGULATORY");
-        if (regFindings.length > 0) {
-          return `Regulatory analysis:\n${regFindings.map((f) => `• [${f.severity}] ${f.finding}`).join("\n")}`;
-        }
-        return "No regulatory risks were identified in the current analysis. Consider running a new assessment if regulations have changed.";
-      }
-      case "Generate business case": {
-        const finFindings = findings.filter((f) => f.domain === "FINANCIAL");
-        return `Based on the assessment (score: ${score}), ${assessment.summary}\n\nFinancial insights:\n${finFindings.map((f) => `• [${f.severity}] ${f.finding}`).join("\n") || "No specific financial findings."}`;
-      }
-      case "Compare with similar initiatives":
-        return `Based on the current score of ${score}, this initiative ${score >= 70 ? "is performing above average" : "needs improvement"}. ${assessment.recommendations?.[0] ?? ""}`;
-      default:
-        return assessment.summary || "Analysis complete. Check the AI Analysis tab for detailed results.";
+    if (action.toLowerCase().includes("mercado") || action.toLowerCase().includes("viabilidade")) {
+      const marketFindings = findings.filter((f) => f.domain === "MARKET");
+      return marketFindings.length > 0
+        ? `Score de viabilidade de mercado: ${score}. Descobertas:\n${marketFindings.map((f) => `- [${f.severity}] ${f.finding}`).join("\n")}`
+        : `Score geral de viabilidade: ${score}. Nenhuma descoberta específica de mercado foi identificada.`;
     }
+    if (action.toLowerCase().includes("regulat") || action.toLowerCase().includes("risco")) {
+      const regFindings = findings.filter((f) => f.domain === "REGULATORY");
+      return regFindings.length > 0
+        ? `Análise regulatória:\n${regFindings.map((f) => `- [${f.severity}] ${f.finding}`).join("\n")}`
+        : "Nenhum risco regulatório identificado na análise atual.";
+    }
+    if (action.toLowerCase().includes("business case")) {
+      const finFindings = findings.filter((f) => f.domain === "FINANCIAL");
+      return `Score da análise: ${score}. ${assessment.summary}\n\nInsights financeiros:\n${finFindings.map((f) => `- [${f.severity}] ${f.finding}`).join("\n") || "Sem descobertas financeiras específicas."}`;
+    }
+    return assessment.summary || "Análise concluída. Verifique os detalhes nas descobertas.";
+  };
+
+  // Map capability names to artifact types
+  const CAPABILITY_ARTIFACT_MAP: Record<string, string> = {
+    "epic assessment": "RISK_ASSESSMENT",
+    "avaliação de epic telecom": "RISK_ASSESSMENT",
+    "business case generation": "BUSINESS_CASE",
+    "geração de business case": "FINANCIAL_MODEL",
+    "análise de concorrência": "MARKET_ANALYSIS",
   };
 
   const handleQuickAction = async (action: string) => {
     setMessages((prev) => [...prev, { id: `m-${Date.now()}-user`, role: "user", content: action }]);
 
-    if (action === "Assess market viability" && epicId) {
-      setIsProcessing(true);
-      try {
-        const result = await portalApi.runAiAssessment(epicId);
-        const marketFindings = (result.findings ?? []).filter((f) => f.domain === "MARKET");
-        const reply = marketFindings.length > 0
-          ? `New analysis complete (score: ${result.score}):\n${marketFindings.map((f) => `• [${f.severity}] ${f.finding}`).join("\n")}\n\n${result.summary}`
-          : `Analysis complete with score ${result.score}. ${result.summary}`;
-        setMessages((prev) => [...prev, { id: `m-${Date.now()}-assistant`, role: "assistant", content: reply }]);
-      } catch {
-        setMessages((prev) => [...prev, { id: `m-${Date.now()}-assistant`, role: "assistant", content: getContextualReply(action) }]);
-      } finally {
-        setIsProcessing(false);
+    // If the capability is assessment-related, trigger assessment first
+    const cap = (capabilitiesQuery.data ?? []).find((c) => c.name === action);
+    if (cap && epicId) {
+      const isAssessment = action.toLowerCase().includes("avaliação") || action.toLowerCase().includes("assessment");
+      if (isAssessment) {
+        try {
+          await portalApi.runAiAssessment(epicId);
+          assessmentQuery.refetch();
+        } catch {
+          // Continue with chat
+        }
       }
-      return;
     }
 
-    setMessages((prev) => [...prev, { id: `m-${Date.now()}-assistant`, role: "assistant", content: getContextualReply(action) }]);
+    // Generate artifact in parallel if capability maps to an artifact type
+    const artifactType = CAPABILITY_ARTIFACT_MAP[action.toLowerCase()];
+    if (artifactType && epicId) {
+      portalApi.generateArtifact(epicId, artifactType)
+        .then(() => {
+          queryClient.invalidateQueries({ queryKey: ["epic-artifacts", epicId] });
+          setMessages((prev) => [
+            ...prev,
+            { id: `m-${Date.now()}-artifact`, role: "assistant", content: `Artefato "${artifactType.replace(/_/g, " ")}" gerado com sucesso. Veja na aba Documents.` },
+          ]);
+        })
+        .catch(() => {
+          // Non-blocking — artifact generation failure shouldn't break chat
+        });
+    }
+
+    // Send capability name + context to agent
+    const contextualPrompt = epicId
+      ? `Execute a capability "${action}" para a iniciativa selecionada. Analise os dados disponíveis e forneça insights detalhados.`
+      : `Explique como a capability "${action}" funciona e o que ela analisa.`;
+
+    await sendToAgent(contextualPrompt);
   };
 
-  const handleSend = (message: string) => {
+  const handleSend = async (message: string) => {
     setMessages((prev) => [...prev, { id: `m-${Date.now()}-user`, role: "user", content: message }]);
-    const assessment = assessmentQuery.data;
-    const contextReply = assessment
-      ? `Based on the current assessment (score: ${assessment.score}): ${assessment.summary}\n\nRegarding your question: ${assessment.recommendations?.[0] ?? "I recommend running a fresh analysis for more specific insights."}`
-      : "I don't have analysis data for this initiative yet. Please run an AI Analysis first from the AI Analysis tab.";
-    setMessages((prev) => [...prev, { id: `m-${Date.now()}-assistant`, role: "assistant", content: contextReply }]);
+    await sendToAgent(message);
   };
 
-  const nextAction = assessmentQuery.data?.recommendations?.[0] ?? "Run an AI analysis to get started with insights for this initiative.";
+  const score = assessmentQuery.data?.score;
+  const [executingAction, setExecutingAction] = useState(false);
+
+  // Compute journey-driven next action
+  const computeNextAction = () => {
+    const epic = epicQuery.data;
+    const transitions = transitionsQuery.data ?? [];
+    const stages = journeyQuery.data ?? [];
+
+    if (!epic || transitions.length === 0) {
+      return {
+        text: "Execute uma análise de IA para começar a obter insights sobre esta iniciativa.",
+        stageBadge: undefined as string | undefined,
+        canExecute: false,
+        executeLabel: "Executar",
+      };
+    }
+
+    const currentStage = epic.stage ?? "IDEA";
+    const transition = transitions.find((t) => t.from_stage === currentStage);
+
+    if (!transition) {
+      return {
+        text: "Esta iniciativa chegou ao final da jornada. Parabéns!",
+        stageBadge: currentStage,
+        canExecute: false,
+        executeLabel: "Executar",
+      };
+    }
+
+    const nextStage = stages.find((s) => s.name === transition.to_stage);
+    const nextDisplayName = nextStage?.display_name ?? transition.to_stage;
+
+    // Map stage transitions to actionable descriptions and labels
+    const stageActions: Record<string, { text: string; label: string }> = {
+      IDEA: {
+        text: `Complete a descrição e detalhes da iniciativa para avançar para "${nextDisplayName}".`,
+        label: "Estruturar",
+      },
+      STRUCTURE: {
+        text: `A iniciativa está estruturada. Execute a análise de IA para avaliar viabilidade e avançar para "${nextDisplayName}".`,
+        label: "Analisar com IA",
+      },
+      AI_ANALYSIS: {
+        text: `Análise de IA concluída. Gere o Business Case para avançar para "${nextDisplayName}".`,
+        label: "Gerar Business Case",
+      },
+      BUSINESS_CASE: {
+        text: `Business Case pronto. Submeta para aprovação de governança para avançar para "${nextDisplayName}".`,
+        label: "Submeter Governança",
+      },
+      GOVERNANCE: {
+        text: `Aprovações de governança em andamento. Avance para "${nextDisplayName}" após aprovação.`,
+        label: "Registrar Decisão",
+      },
+      DECISION: {
+        text: `Decisão registrada. Promova para o board de iniciativas para avançar para "${nextDisplayName}".`,
+        label: "Promover",
+      },
+    };
+
+    const action = stageActions[currentStage] ?? {
+      text: transition.condition || `Próximo passo: avançar para "${nextDisplayName}".`,
+      label: "Executar",
+    };
+
+    // Condition from DB overrides default text if present
+    const text = transition.condition
+      ? `${transition.condition} → Próxima etapa: "${nextDisplayName}"`
+      : action.text;
+
+    return {
+      text,
+      stageBadge: currentStage,
+      canExecute: currentStage !== "IDEA", // IDEA requires manual editing
+      executeLabel: action.label,
+    };
+  };
+
+  const nextActionInfo = computeNextAction();
+
+  const handleExecuteNextAction = async () => {
+    const epic = epicQuery.data;
+    if (!epic || !epicId) return;
+
+    setExecutingAction(true);
+    const currentStage = epic.stage ?? "IDEA";
+
+    try {
+      // Map stages to artifact types that should be generated
+      const STAGE_ARTIFACTS: Record<string, string[]> = {
+        STRUCTURE: ["MARKET_ANALYSIS"],
+        AI_ANALYSIS: ["BUSINESS_CASE", "FINANCIAL_MODEL", "RISK_ASSESSMENT"],
+        BUSINESS_CASE: ["BUSINESS_CASE", "FINANCIAL_MODEL"],
+        GOVERNANCE: ["RISK_ASSESSMENT"],
+      };
+
+      // Generate artifacts for the current stage
+      const artifactsToGenerate = STAGE_ARTIFACTS[currentStage] ?? [];
+      const artifactResults = await Promise.allSettled(
+        artifactsToGenerate.map((type) => portalApi.generateArtifact(epicId, type)),
+      );
+      const generatedCount = artifactResults.filter((r) => r.status === "fulfilled").length;
+
+      // Also trigger StageAI
+      await portalApi.triggerStageAI(epicId, currentStage).catch(() => {});
+      assessmentQuery.refetch();
+
+      const artifactMsg = generatedCount > 0
+        ? ` ${generatedCount} artefato(s) gerado(s) — veja na aba Documents.`
+        : "";
+      setMessages((prev) => [
+        ...prev,
+        { id: `m-${Date.now()}-assistant`, role: "assistant", content: `Ação de IA executada para o estágio "${currentStage}".${artifactMsg}` },
+      ]);
+
+      // Refresh data
+      queryClient.invalidateQueries({ queryKey: ["epic", epicId] });
+      queryClient.invalidateQueries({ queryKey: ["epic-artifacts", epicId] });
+      queryClient.invalidateQueries({ queryKey: ["my-epics"] });
+      queryClient.invalidateQueries({ queryKey: ["epics"] });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Erro desconhecido";
+      setMessages((prev) => [
+        ...prev,
+        { id: `m-${Date.now()}-assistant`, role: "assistant", content: `Erro ao executar ação: ${msg}` },
+      ]);
+    } finally {
+      setExecutingAction(false);
+    }
+  };
 
   return (
-    <aside className="section-card p-4 ai-side-panel">
-      <div className="flex items-center justify-between gap-2 mb-3">
-        <h3 className="text-lg font-semibold">AI Product Advisor</h3>
-        <span className="badge badge-blue">Live</span>
+    <div className="section-card flex flex-col h-[calc(100vh-200px)] min-h-[500px]">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-3 p-4 border-b border-border">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-[var(--lx-gold-dim)] border border-[var(--lx-gold-border)] flex items-center justify-center">
+            <span className="text-[var(--lx-gold)] text-sm font-bold">AI</span>
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold">AI Product Advisor</h3>
+            <p className="text-xs text-textMuted">Powered by LeanAI Engine</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          {score != null && (
+            <span className={`text-xs font-mono font-bold px-2 py-1 rounded-full ${score >= 70 ? "bg-green-500/10 text-green-400" : score >= 40 ? "bg-amber-500/10 text-amber-400" : "bg-red-500/10 text-red-400"}`}>
+              Score: {score}
+            </span>
+          )}
+          <span className="inline-flex items-center gap-1.5 text-xs text-green-400">
+            <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
+            Live
+          </span>
+        </div>
       </div>
 
-      <AiQuickActions actions={quickActions} onRun={handleQuickAction} />
+      {/* Quick Actions — dynamic from DB capabilities */}
+      <div className="px-4 py-3 border-b border-border bg-surface2/30">
+        {capabilitiesQuery.isLoading ? (
+          <div className="flex gap-2">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="h-8 w-36 rounded-full bg-surface2 animate-pulse" />
+            ))}
+          </div>
+        ) : quickActions.length > 0 ? (
+          <AiQuickActions actions={quickActions} onRun={handleQuickAction} disabled={isProcessing} />
+        ) : (
+          <p className="text-xs text-textMuted">Nenhuma capability configurada. Configure em Admin Console &gt; Capabilities.</p>
+        )}
+      </div>
 
-      <div className="space-y-2 mt-4 max-h-[360px] overflow-y-auto pr-1">
+      {/* Chat area */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-3">
         {messages.map((message) => (
           <AiChatMessage key={message.id} role={message.role} content={message.content} />
         ))}
-        {isProcessing && <AiChatMessage role="assistant" content="Analyzing..." />}
+        {isProcessing && (
+          <div className="flex justify-start">
+            <div className="rounded-xl px-4 py-3 bg-[var(--lx-gold-dim)] border border-[var(--lx-gold-border)] rounded-tl-sm">
+              <div className="flex items-center gap-2 text-sm text-[var(--lx-gold)]">
+                <span className="w-2 h-2 rounded-full bg-[var(--lx-gold)] animate-pulse" />
+                Analisando...
+              </div>
+            </div>
+          </div>
+        )}
+        <div ref={chatEndRef} />
       </div>
 
-      <div className="mt-4">
-        <AiChatInput onSend={handleSend} />
+      {/* Recommendation — journey-driven */}
+      <div className="px-4 py-3 border-t border-border">
+        <AiRecommendationCard
+          title="Próxima melhor ação"
+          text={nextActionInfo.text}
+          stageBadge={nextActionInfo.stageBadge}
+          onExecute={nextActionInfo.canExecute ? handleExecuteNextAction : undefined}
+          executeLabel={nextActionInfo.executeLabel}
+          executing={executingAction}
+        />
       </div>
 
-      <div className="mt-4 space-y-2">
-        <AiRecommendationCard title="Next best action" text={nextAction} />
+      {/* Input */}
+      <div className="p-4 border-t border-border">
+        <AiChatInput onSend={handleSend} disabled={isProcessing} placeholder="Pergunte sobre esta iniciativa..." />
       </div>
-    </aside>
+    </div>
   );
 };

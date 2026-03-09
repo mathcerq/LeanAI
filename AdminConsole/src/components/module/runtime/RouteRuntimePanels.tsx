@@ -16,23 +16,33 @@ import { TeamsRuntimePanel } from "@/components/module/runtime/TeamsRuntimePanel
 import { CollaborationMapRuntimePanel } from "@/components/module/runtime/CollaborationMapRuntimePanel";
 import { SystemLogsRuntimePanel } from "@/components/module/runtime/SystemLogsRuntimePanel";
 import { SystemMetricsRuntimePanel } from "@/components/module/runtime/SystemMetricsRuntimePanel";
+import { AgentChatRuntimePanel } from "@/components/module/runtime/AgentChatRuntimePanel";
+import { StageAIRuntimePanel } from "@/components/module/runtime/StageAIRuntimePanel";
+import { AgentSessionsRuntimePanel } from "@/components/module/runtime/AgentSessionsRuntimePanel";
+import { MemoryRuntimePanel } from "@/components/module/runtime/MemoryRuntimePanel";
+import { AuditTrailRuntimePanel } from "@/components/module/runtime/AuditTrailRuntimePanel";
 
 export const RouteRuntimePanels = ({ path }: { path: string }) => {
   if (path === "/dashboard") return <DashboardRuntimePanel />;
   if (path.startsWith("/identity/")) return <IdentityRuntimePanel path={path} />;
   if (path.startsWith("/taxonomy/")) return <TaxonomyRuntimePanel path={path} />;
   if (path === "/ai/resources" || path === "/ai/services" || path === "/ai/resource-mapping") return <ResourceRegistryRuntimePanel path={path} />;
+  if (path === "/ai/agent") return <AgentChatRuntimePanel />;
   if (path === "/ai/capabilities") return <CapabilitiesRuntimePanel />;
+  if (path === "/ai/stage-ai") return <StageAIRuntimePanel />;
   if (path === "/ai/skills" || path === "/ai/skill-types") return <SkillsRuntimePanel path={path} />;
-  if (path === "/knowledge/items" || path === "/knowledge/documents" || path === "/knowledge/graph" || path === "/knowledge/embeddings") return <KnowledgeRuntimePanel path={path} />;
+  if (path === "/knowledge/items" || path === "/knowledge/documents" || path === "/knowledge/indices" || path === "/knowledge/search" || path === "/knowledge/graph" || path === "/knowledge/embeddings") return <KnowledgeRuntimePanel path={path} />;
   if (path === "/workflow/stages" || path === "/workflow/transitions" || path === "/workflow/stage-artifacts") return <WorkflowRuntimePanel path={path} />;
   if (path === "/governance/gate-policies") return <GatePoliciesRuntimePanel />;
-  if (path === "/governance/prism-policies" || path === "/governance/compliance-rules") return <GovernanceRuntimePanel path={path} />;
+  if (path === "/governance/prism-policies" || path === "/governance/compliance-rules" || path === "/governance/token-usage" || path === "/governance/llm-pricing") return <GovernanceRuntimePanel path={path} />;
   if (path === "/initiatives/board") return <InitiativesRuntimePanel />;
   if (path === "/initiatives/teams") return <TeamsRuntimePanel />;
   if (path === "/initiatives/collaboration-map") return <CollaborationMapRuntimePanel />;
+  if (path === "/audit/trail") return <AuditTrailRuntimePanel />;
   if (path === "/system/health") return <HealthRuntimePanel />;
   if (path === "/system/logs") return <SystemLogsRuntimePanel />;
   if (path === "/system/metrics") return <SystemMetricsRuntimePanel />;
+  if (path === "/system/agent-sessions") return <AgentSessionsRuntimePanel />;
+  if (path === "/ai/memory") return <MemoryRuntimePanel />;
   return null;
 };

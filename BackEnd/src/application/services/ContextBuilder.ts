@@ -143,7 +143,7 @@ ${ctx.executionHistory.slice(0, 5).map((h) => `- ${h.stageCode} [${h.status}] ca
 
     sections.push(`## Governance
 - Approvals: ${ctx.governance.approvals.length > 0 ? ctx.governance.approvals.map((a) => `${a.department}=${a.status}`).join(", ") : "None"}
-- Gate Policy: min score=${ctx.governance.gatePolicy?.minMaturityScore ?? "N/A"}, req departments=${ctx.governance.gatePolicy?.requiredDepartments?.join(",") ?? "none"}`);
+- Gate Policy: min score=${ctx.governance.gatePolicy?.minMaturityScore ?? "N/A"}, req departments=${Array.isArray(ctx.governance.gatePolicy?.requiredDepartments) ? ctx.governance.gatePolicy.requiredDepartments.join(",") : ctx.governance.gatePolicy?.requiredDepartments ?? "none"}`);
 
     sections.push(`## Platform Metrics
 - Total epics: ${ctx.metrics.totalEpics}, Initiatives: ${ctx.metrics.totalInitiatives}
