@@ -886,6 +886,27 @@ Estágio atual: ${epic.stage}`;
 
       if (method === "GET" && path === "/api/v1/initiative-board") {
         const response = await handlers.listInitiatives();
+        // Enrich initiatives with participation data
+        if (configCrud && response.status === 200 && Array.isArray(response.body)) {
+          const { rows: partRows } = await configCrud.db.query(
+            `SELECT p.initiative_id, p.stage AS collab_stage, p.joined_at,
+                    t.id AS team_id, t.name AS team_name, t.department
+             FROM participations p
+             JOIN teams t ON t.id = p.team_id
+             ORDER BY p.joined_at ASC`,
+          );
+          const partMap = new Map<string, { teamId: string; teamName: string; department: string; collabStage: string; joinedAt: string }[]>();
+          for (const r of partRows) {
+            const list = partMap.get(r.initiative_id) ?? [];
+            list.push({ teamId: r.team_id, teamName: r.team_name, department: r.department, collabStage: r.collab_stage, joinedAt: r.joined_at });
+            partMap.set(r.initiative_id, list);
+          }
+          for (const ini of response.body as any[]) {
+            const parts = partMap.get(ini.id) ?? [];
+            ini.participations = parts;
+            ini.involvedTeams = parts.map((p: any) => p.teamName);
+          }
+        }
         return respond(response.status, response.body);
       }
 

@@ -1,3 +1,11 @@
+export interface InitiativeParticipation {
+  teamId: string;
+  teamName: string;
+  department: string;
+  collabStage: string;
+  joinedAt: string;
+}
+
 export interface Initiative {
   id: string;
   epicId: string;
@@ -10,4 +18,5 @@ export interface Initiative {
   createdAt?: string;
   involvedTeams?: string[];
   participationStages?: string[];
+  participations?: InitiativeParticipation[];
 }

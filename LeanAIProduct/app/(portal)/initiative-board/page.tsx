@@ -90,6 +90,31 @@ export default function InitiativeBoardPage() {
                         )}
                       </div>
 
+                      {/* Participating teams */}
+                      {initiative.participations && initiative.participations.length > 0 && (
+                        <div className="space-y-1.5">
+                          <p className="text-[10px] text-textMuted uppercase tracking-wider font-semibold">Participating teams</p>
+                          <div className="space-y-1">
+                            {initiative.participations.map((p) => (
+                              <div key={p.teamId} className="flex items-center justify-between gap-2 text-xs border border-border/50 rounded-md px-2.5 py-1.5 bg-surface2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className="w-6 h-6 rounded-full bg-[var(--lx-gold-dim)] border border-[var(--lx-gold-border)] flex items-center justify-center text-[9px] font-bold text-[var(--lx-gold)] flex-shrink-0">
+                                    {p.teamName.split(" ").map((w: string) => w[0]).join("").slice(0, 2).toUpperCase()}
+                                  </span>
+                                  <div className="min-w-0">
+                                    <span className="font-medium text-textMain block truncate">{p.teamName}</span>
+                                    <span className="text-[10px] text-textMuted">{p.department}</span>
+                                  </div>
+                                </div>
+                                <span className="text-[10px] bg-surface px-1.5 py-0.5 rounded border border-border flex-shrink-0">
+                                  {STAGE_LABELS[p.collabStage] ?? p.collabStage}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
                       {/* Join form */}
                       {isJoining ? (
                         <div className="space-y-2 border border-border rounded-lg p-3 bg-surface2">
