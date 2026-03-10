@@ -48,6 +48,8 @@ jobs:
           file: ./LeanAIProduct/Dockerfile
           push: true
           provenance: false
+          build-args: |
+            NEXT_PUBLIC_API_BASE_URL=http://72.61.52.70:4010
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
