@@ -13,19 +13,11 @@ import {
   YAxis,
   CartesianGrid,
 } from "recharts";
+import { useJourneyStages } from "@/features/journey/useJourneyStages";
 import type { Epic } from "@/types/epic";
 
 type View = "stage" | "score";
 
-const STAGE_COLORS: Record<string, string> = {
-  IDEA: "#6366f1",
-  "AI ANALYSIS": "#a78bfa",
-  "BUSINESS CASE": "#f59e0b",
-  GOVERNANCE: "#10b981",
-  DECISION: "#3b82f6",
-  "INITIATIVE BOARD": "#22c55e",
-  LAUNCHED: "#14b8a6",
-};
 const FALLBACK_COLORS = ["#6366f1", "#a78bfa", "#f59e0b", "#10b981", "#3b82f6", "#22c55e", "#f472b6", "#ef4444"];
 
 const scoreBucket = (score: number): string => {
@@ -51,13 +43,14 @@ export const InitiativesSummaryChart = ({
   epics: Epic[];
   onStageSelect?: (stage: string | null) => void;
 }) => {
+  const { chartColorMap, displayNameMap } = useJourneyStages();
   const [view, setView] = useState<View>("stage");
   const [selectedStage, setSelectedStage] = useState<string | null>(null);
 
   const stageData = useMemo(() => {
     const map = new Map<string, number>();
     for (const e of epics) {
-      const label = e.stage.replaceAll("_", " ");
+      const label = displayNameMap[e.stage] ?? e.stage.replaceAll("_", " ");
       map.set(label, (map.get(label) ?? 0) + 1);
     }
     return Array.from(map.entries()).map(([name, value]) => ({ name, value }));
@@ -124,7 +117,7 @@ export const InitiativesSummaryChart = ({
                   {stageData.map((entry, i) => (
                     <Cell
                       key={entry.name}
-                      fill={STAGE_COLORS[entry.name] ?? FALLBACK_COLORS[i % FALLBACK_COLORS.length]}
+                      fill={chartColorMap[entry.name] ?? FALLBACK_COLORS[i % FALLBACK_COLORS.length]}
                       stroke={selectedStage === entry.name ? "#fff" : "none"}
                       strokeWidth={selectedStage === entry.name ? 3 : 0}
                     />
@@ -144,7 +137,7 @@ export const InitiativesSummaryChart = ({
                 <span
                   className="w-2.5 h-2.5 rounded-full inline-block"
                   style={{
-                    backgroundColor: STAGE_COLORS[entry.name] ?? FALLBACK_COLORS[i % FALLBACK_COLORS.length],
+                    backgroundColor: chartColorMap[entry.name] ?? FALLBACK_COLORS[i % FALLBACK_COLORS.length],
                     outline: selectedStage === entry.name ? "2px solid white" : "none",
                     outlineOffset: 1,
                   }}

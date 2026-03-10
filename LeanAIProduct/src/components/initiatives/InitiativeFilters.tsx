@@ -7,6 +7,7 @@ interface FilterOptions {
   markets: string[];
   owners: string[];
   stages: string[];
+  stageLabels?: Record<string, string>;
 }
 
 export const InitiativeFilters = ({ options }: { options: FilterOptions }) => {
@@ -44,7 +45,7 @@ export const InitiativeFilters = ({ options }: { options: FilterOptions }) => {
           <option value="">All stages</option>
           {options.stages.map((item) => (
             <option key={item} value={item}>
-              {item}
+              {options.stageLabels?.[item] ?? item.replaceAll("_", " ")}
             </option>
           ))}
         </select>

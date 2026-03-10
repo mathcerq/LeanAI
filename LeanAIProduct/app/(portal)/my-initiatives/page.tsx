@@ -14,6 +14,7 @@ import { portalApi } from "@/lib/api/portal-api";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { mockTaxonomy } from "@/lib/api/mock-adapters";
 import { useFiltersStore } from "@/stores/filters-store";
+import { useJourneyStages } from "@/features/journey/useJourneyStages";
 import type { CreateEpicInput } from "@/types/epic";
 
 interface ImagePreview {
@@ -49,6 +50,7 @@ function MyInitiativesContent() {
   }, [searchParams]);
 
   const filters = useFiltersStore();
+  const { stageNames, displayNameMap } = useJourneyStages();
 
   const filtered = useMemo(() => {
     const rows = epicsQuery.data ?? [];
@@ -231,7 +233,8 @@ function MyInitiativesContent() {
             initiativeTypes: mockTaxonomy.initiativeTypes,
             markets: mockTaxonomy.markets,
             owners: Array.from(new Set((epicsQuery.data ?? []).map((item) => item.owner).filter(Boolean) as string[])),
-            stages: ["IDEA", "STRUCTURE", "AI_ANALYSIS", "BUSINESS_CASE", "GOVERNANCE", "DECISION", "INITIATIVE_BOARD"],
+            stages: stageNames,
+            stageLabels: displayNameMap,
           }}
         />
 

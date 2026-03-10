@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { portalApi } from "@/lib/api/portal-api";
 import { mockTaxonomy, mockApprovalQueue } from "@/lib/api/mock-adapters";
 import { useFiltersStore } from "@/stores/filters-store";
+import { useJourneyStages } from "@/features/journey/useJourneyStages";
 import type { CreateEpicInput } from "@/types/epic";
 
 interface ImagePreview { file: File; url: string; }
@@ -31,6 +32,8 @@ function InitiativesContent() {
   const allEpicsQ = useQuery({ queryKey: ["epics"], queryFn: portalApi.listEpics });
   const myEpicsQ = useQuery({ queryKey: ["my-epics"], queryFn: portalApi.getMyEpics });
   const approvalsQ = useQuery({ queryKey: ["approvals"], queryFn: portalApi.listAllApprovals });
+
+  const { stageNames, displayNameMap } = useJourneyStages();
 
   const epicsQuery = filters.scope === "mine" ? myEpicsQ : allEpicsQ;
   const epics = epicsQuery.data ?? [];
@@ -324,7 +327,7 @@ function InitiativesContent() {
               </select>
               <select className="form-input" value={filters.stage} onChange={(e) => filters.setField("stage", e.target.value)}>
                 <option value="">All stages</option>
-                {["IDEA", "STRUCTURE", "AI_ANALYSIS", "BUSINESS_CASE", "GOVERNANCE", "DECISION", "INITIATIVE_BOARD"].map((s) => <option key={s} value={s}>{s}</option>)}
+                {stageNames.map((s) => <option key={s} value={s}>{displayNameMap[s] ?? s}</option>)}
               </select>
               <input className="form-input" type="number" min={0} max={100} value={filters.aiScoreMin} onChange={(e) => filters.setField("aiScoreMin", Number(e.target.value) || 0)} placeholder="Min AI score" />
               <select className="form-input" value={filters.approvalStatus} onChange={(e) => filters.setField("approvalStatus", e.target.value)}>

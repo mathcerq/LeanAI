@@ -3,49 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ScoreBadge } from "@/components/shared/ScoreBadge";
-import type { Epic, EpicStage } from "@/types/epic";
-
-/* ------------------------------------------------------------------ */
-/*  Stage pipeline                                                     */
-/* ------------------------------------------------------------------ */
-
-const STAGES: EpicStage[] = [
-  "IDEA",
-  "AI_ANALYSIS",
-  "BUSINESS_CASE",
-  "GOVERNANCE",
-  "DECISION",
-  "INITIATIVE_BOARD",
-];
-
-const STAGE_LABELS: Record<string, string> = {
-  IDEA: "Idea",
-  STRUCTURE: "Structure",
-  AI_ANALYSIS: "AI Analysis",
-  BUSINESS_CASE: "Business Case",
-  GOVERNANCE: "Governance",
-  DECISION: "Decision",
-  INITIATIVE_BOARD: "Initiative Board",
-};
-
-const NEXT_STAGE: Record<string, EpicStage | null> = {
-  IDEA: "AI_ANALYSIS",
-  STRUCTURE: "AI_ANALYSIS",
-  AI_ANALYSIS: "BUSINESS_CASE",
-  BUSINESS_CASE: "GOVERNANCE",
-  GOVERNANCE: "DECISION",
-  DECISION: "INITIATIVE_BOARD",
-  INITIATIVE_BOARD: null,
-};
-
-const STAGE_COLOR: Record<string, { header: string; accent: string; border: string }> = {
-  IDEA:             { header: "bg-indigo-600",  accent: "text-indigo-300", border: "border-indigo-500/30" },
-  AI_ANALYSIS:      { header: "bg-violet-600",  accent: "text-violet-300", border: "border-violet-500/30" },
-  BUSINESS_CASE:    { header: "bg-amber-600",   accent: "text-amber-300",  border: "border-amber-500/30" },
-  GOVERNANCE:       { header: "bg-emerald-600", accent: "text-emerald-300", border: "border-emerald-500/30" },
-  DECISION:         { header: "bg-blue-600",    accent: "text-blue-300",   border: "border-blue-500/30" },
-  INITIATIVE_BOARD: { header: "bg-green-600",   accent: "text-green-300",  border: "border-green-500/30" },
-};
+import { useJourneyStages } from "@/features/journey/useJourneyStages";
+import type { Epic } from "@/types/epic";
 
 /** Format relative time */
 function timeAgo(dateStr?: string): string {
@@ -58,10 +17,6 @@ function timeAgo(dateStr?: string): string {
   return `${Math.floor(days / 30)}mo ago`;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Types                                                              */
-/* ------------------------------------------------------------------ */
-
 type ActionMode = null | "actions" | "request_changes" | "reject";
 
 interface ApprovalRecord {
@@ -72,10 +27,6 @@ interface ApprovalRecord {
   comments?: string;
   approved_at?: string;
 }
-
-/* ------------------------------------------------------------------ */
-/*  Component                                                          */
-/* ------------------------------------------------------------------ */
 
 export const ApprovalKanban = ({
   epics,
@@ -90,11 +41,11 @@ export const ApprovalKanban = ({
   onRequestChanges: (epicId: string, comments: string) => void;
   approvals?: ApprovalRecord[];
 }) => {
+  const { stageNames, displayNameMap, columnColorMap, nextStageMap } = useJourneyStages();
   const [actionState, setActionState] = useState<{ epicId: string; mode: ActionMode }>({ epicId: "", mode: null });
   const [comments, setComments] = useState("");
 
-  const epicsByStage = (stage: EpicStage) =>
-    epics.filter((e) => e.stage === stage);
+  const epicsByStage = (stage: string) => epics.filter((e) => e.stage === stage);
 
   const openAction = (epicId: string, mode: ActionMode) => {
     setActionState({ epicId, mode });
@@ -114,24 +65,23 @@ export const ApprovalKanban = ({
 
   return (
     <div className="flex gap-3 overflow-x-auto pb-4" style={{ minHeight: 420 }}>
-      {STAGES.map((stage) => {
+      {stageNames.map((stage) => {
         const items = epicsByStage(stage);
-        const next = NEXT_STAGE[stage];
-        const colors = STAGE_COLOR[stage] ?? { header: "bg-surface2", accent: "text-textMuted", border: "border-border" };
+        const next = nextStageMap[stage];
+        const colors = columnColorMap[stage] ?? { header: "bg-surface2", accent: "text-textMuted", border: "border-border" };
+        const label = displayNameMap[stage] ?? stage;
         return (
           <div
             key={stage}
             className={`flex-shrink-0 w-[280px] rounded-xl border ${colors.border} bg-surface2/30 flex flex-col overflow-hidden`}
           >
-            {/* Column header — solid color */}
             <div className={`px-4 py-3 flex items-center justify-between ${colors.header}`}>
-              <span className="text-sm font-bold text-white tracking-wide">{STAGE_LABELS[stage]}</span>
+              <span className="text-sm font-bold text-white tracking-wide">{label}</span>
               <span className="text-xs font-mono text-white/80 bg-white/20 rounded-full px-2.5 py-0.5 font-semibold">
                 {items.length}
               </span>
             </div>
 
-            {/* Cards */}
             <div className="flex-1 p-2.5 space-y-2.5 overflow-y-auto" style={{ maxHeight: 540 }}>
               {items.length === 0 && (
                 <p className="text-xs text-textMuted text-center py-8 opacity-40">No items</p>
@@ -141,7 +91,6 @@ export const ApprovalKanban = ({
                   key={epic.id}
                   className="rounded-lg border-2 border-[var(--lx-gold-border)] bg-surfaceMain shadow-md hover:shadow-lg hover:border-[var(--lx-gold)] transition"
                 >
-                  {/* Card header — highlighted title bar */}
                   <div className="px-3 py-2.5 bg-[var(--lx-gold-dim)] border-b border-[var(--lx-gold-border)] rounded-t-[6px]">
                     <Link
                       href={`/epics/${epic.id}`}
@@ -151,7 +100,6 @@ export const ApprovalKanban = ({
                     </Link>
                   </div>
 
-                  {/* Card details */}
                   <div className="px-3 py-2 space-y-1.5">
                     <div className="flex items-center gap-2 flex-wrap">
                       <ScoreBadge score={epic.maturityScore ?? 0} />
@@ -165,7 +113,6 @@ export const ApprovalKanban = ({
                       )}
                     </div>
 
-                    {/* Extra info row */}
                     <div className="flex items-center gap-2 flex-wrap text-[10px] text-textMuted">
                       {epic.initiativeType && (
                         <span className="bg-surface2 px-1.5 py-0.5 rounded">{epic.initiativeType}</span>
@@ -178,14 +125,12 @@ export const ApprovalKanban = ({
                       )}
                     </div>
 
-                    {/* Description preview */}
                     {epic.description && (
                       <p className="text-[11px] text-textMuted leading-relaxed line-clamp-2 opacity-70">
                         {epic.description}
                       </p>
                     )}
 
-                    {/* Latest approval comments */}
                     {(() => {
                       const epicApprovals = approvals
                         .filter((a) => a.epic_id === epic.id && a.comments)
@@ -208,11 +153,9 @@ export const ApprovalKanban = ({
                     })()}
                   </div>
 
-                  {/* Action area */}
                   <div className="px-3 pb-3 pt-1">
                     {next ? (
                       <>
-                        {/* Main Actions toggle */}
                         {!hasAnyAction(epic.id) && (
                           <button
                             className="w-full py-2 rounded-lg text-xs font-semibold bg-[var(--lx-gold)] text-black hover:bg-[var(--lx-gold)]/90 transition shadow-sm"
@@ -222,14 +165,13 @@ export const ApprovalKanban = ({
                           </button>
                         )}
 
-                        {/* Action buttons */}
                         {isActive(epic.id, "actions") && (
                           <div className="space-y-1.5">
                             <button
                               className="w-full py-2 rounded-lg text-xs font-semibold bg-[var(--lx-gold)] text-black hover:bg-[var(--lx-gold)]/90 transition"
                               onClick={() => { onApprove(epic.id); closeAction(); }}
                             >
-                              Approve → {STAGE_LABELS[next]}
+                              Approve → {displayNameMap[next] ?? next}
                             </button>
                             <button
                               className="w-full py-1.5 rounded-lg text-xs font-medium border border-amber-500/40 text-amber-400 hover:bg-amber-500/10 transition"
@@ -252,7 +194,6 @@ export const ApprovalKanban = ({
                           </div>
                         )}
 
-                        {/* Request Changes form */}
                         {isActive(epic.id, "request_changes") && (
                           <div className="space-y-2">
                             <div className="flex items-center gap-1.5 text-xs font-medium text-amber-400">
@@ -290,7 +231,6 @@ export const ApprovalKanban = ({
                           </div>
                         )}
 
-                        {/* Reject form */}
                         {isActive(epic.id, "reject") && (
                           <div className="space-y-2">
                             <div className="flex items-center gap-1.5 text-xs font-medium text-red-400">

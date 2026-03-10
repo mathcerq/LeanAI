@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { useEpics } from "@/features/epics/useEpics";
 import { mockTaxonomy } from "@/lib/api/mock-adapters";
 import { useFiltersStore } from "@/stores/filters-store";
+import { useJourneyStages } from "@/features/journey/useJourneyStages";
 
 export default function AllInitiativesPage() {
   return <Suspense><AllInitiativesContent /></Suspense>;
@@ -22,6 +23,7 @@ function AllInitiativesContent() {
   const [ownerFilter, setOwnerFilter] = useState<string>("");
 
   const filters = useFiltersStore();
+  const { stageNames, displayNameMap } = useJourneyStages();
 
   const owners = useMemo(() => {
     const set = new Set<string>();
@@ -77,7 +79,8 @@ function AllInitiativesContent() {
             initiativeTypes: mockTaxonomy.initiativeTypes,
             markets: mockTaxonomy.markets,
             owners,
-            stages: ["IDEA", "STRUCTURE", "AI_ANALYSIS", "BUSINESS_CASE", "GOVERNANCE", "DECISION", "INITIATIVE_BOARD"],
+            stages: stageNames,
+            stageLabels: displayNameMap,
           }}
         />
 

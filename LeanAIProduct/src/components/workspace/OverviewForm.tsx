@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { portalApi } from "@/lib/api/portal-api";
 import { mockTaxonomy } from "@/lib/api/mock-adapters";
+import { useJourneyStages } from "@/features/journey/useJourneyStages";
 
 const overviewSchema = z.object({
   initiativeName: z.string().min(3, "Name is required"),
@@ -22,14 +23,7 @@ const overviewSchema = z.object({
 
 type OverviewFormValues = z.infer<typeof overviewSchema>;
 
-const STAGE_ADVANCE_LABELS: Record<string, string> = {
-  IDEA: "Advance to Structure",
-  STRUCTURE: "Advance to AI Analysis",
-  AI_ANALYSIS: "Advance to Business Case",
-  BUSINESS_CASE: "Advance to Governance",
-  GOVERNANCE: "Advance to Decision",
-  DECISION: "Advance to Initiative Board",
-};
+// STAGE_ADVANCE_LABELS is now dynamic — see useJourneyStages().advanceLabelMap
 
 export const OverviewForm = ({
   defaultValues,
@@ -46,6 +40,8 @@ export const OverviewForm = ({
   saveMsg?: string | null;
   currentStage?: string;
 }) => {
+  const { advanceLabelMap } = useJourneyStages();
+
   // Load taxonomy from API, fallback to mock
   const typesQuery = useQuery({ queryKey: ["taxonomy", "initiative_types"], queryFn: () => portalApi.listTaxonomy("initiative_types"), staleTime: 10 * 60 * 1000 });
   const marketsQuery = useQuery({ queryKey: ["taxonomy", "markets"], queryFn: () => portalApi.listTaxonomy("markets"), staleTime: 10 * 60 * 1000 });
@@ -180,7 +176,7 @@ export const OverviewForm = ({
           {saving ? "Salvando..." : "Save Draft"}
         </button>
         <button className="btn btn-primary" onClick={() => submit(onAdvance)} disabled={saving}>
-          {saving ? "Salvando..." : (STAGE_ADVANCE_LABELS[currentStage ?? "IDEA"] ?? "Advance")}
+          {saving ? "Salvando..." : (advanceLabelMap[currentStage ?? "IDEA"] ?? "Advance")}
         </button>
         {saveMsg && (
           <span className={`text-sm font-medium ${saveMsg.includes("Erro") ? "text-red-400" : "text-green-400"}`}>
