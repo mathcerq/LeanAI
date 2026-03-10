@@ -143,8 +143,12 @@ export const StageArtifactChecklist = ({ epicId, currentStage }: StageArtifactCh
 
       {/* Artifact viewer modal */}
       {viewingArtifact && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setViewingArtifact(null)}>
-          <div className="bg-surfaceMain border border-border rounded-lg shadow-xl max-w-3xl w-full mx-4 max-h-[80vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={() => setViewingArtifact(null)}>
+          <div
+            className="border border-border rounded-lg shadow-xl max-w-3xl w-full mx-4 max-h-[90vh] flex flex-col"
+            style={{ backgroundColor: "var(--dk-surface, #18181B)" }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between p-4 border-b border-border">
               <h3 className="font-semibold">{viewingArtifact.type.replace(/_/g, " ")}</h3>
               <button className="text-textMuted hover:text-textMain text-lg" onClick={() => setViewingArtifact(null)}>✕</button>
