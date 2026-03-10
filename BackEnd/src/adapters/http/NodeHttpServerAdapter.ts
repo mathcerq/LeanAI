@@ -397,6 +397,61 @@ export const startNodeHttpServer = (
         return respond(200, rows);
       }
 
+      // Epic comments
+      const epicCommentsMatch = path.match(/^\/api\/v1\/epics\/([^/]+)\/comments$/);
+      if (method === "GET" && epicCommentsMatch) {
+        const id = validateUuidParam(epicCommentsMatch[1]);
+        if (!id.ok) return respondValidation(id.message);
+        const { rows } = await configCrud.db.query(
+          `SELECT id, epic_id, author_id, author_name, content, mentions, created_at FROM epic_comments WHERE epic_id = $1 ORDER BY created_at ASC`,
+          [id.value],
+        );
+        return respond(200, rows);
+      }
+      if (method === "POST" && epicCommentsMatch) {
+        const id = validateUuidParam(epicCommentsMatch[1]);
+        if (!id.ok) return respondValidation(id.message);
+        const jwt = extractJwt(headers);
+        if (!jwt) return respond(401, { message: "authentication required" });
+        const body = await parseJsonBody(req);
+        const content = (body.content as string ?? "").trim();
+        if (!content) return respond(400, { message: "content is required" });
+        const mentions = (body.mentions as string[] ?? []);
+        const { rows } = await configCrud.db.query(
+          `INSERT INTO epic_comments (epic_id, author_id, author_name, content, mentions)
+           VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+          [id.value, jwt.sub ?? null, jwt.name ?? jwt.email ?? "Unknown", content, mentions],
+        );
+        logActivity("Comment added", id.value, undefined, { comment_preview: content.slice(0, 80) });
+        return respond(201, rows[0]);
+      }
+
+      // List users for @mention autocomplete
+      if (method === "GET" && path === "/api/v1/users") {
+        const jwt = extractJwt(headers);
+        if (!jwt) return respond(401, { message: "authentication required" });
+        const { rows } = await configCrud.db.query(
+          `SELECT id, name, email FROM users WHERE status = 'ACTIVE' ORDER BY name ASC`,
+        );
+        return respond(200, rows);
+      }
+
+      // Transfer epic ownership (admin only)
+      const epicTransferOwnerMatch = path.match(/^\/api\/v1\/epics\/([^/]+)\/transfer-owner$/);
+      if (method === "POST" && epicTransferOwnerMatch) {
+        const id = validateUuidParam(epicTransferOwnerMatch[1]);
+        if (!id.ok) return respondValidation(id.message);
+        const jwt = extractJwt(headers);
+        if (!jwt) return respond(401, { message: "authentication required" });
+        const body = await parseJsonBody(req);
+        const newOwnerId = body.owner_id as string | undefined;
+        const newOwnerName = body.owner_name as string | undefined;
+        if (!newOwnerName) return respond(400, { message: "owner_name is required" });
+        await configCrud.db.query(`UPDATE epics SET owner = $1 WHERE id = $2`, [newOwnerName, id.value]);
+        logActivity("Ownership transferred", id.value, undefined, { new_owner: newOwnerName, new_owner_id: newOwnerId, transferred_by: jwt.name ?? jwt.email });
+        return respond(200, { message: "ownership transferred", owner: newOwnerName });
+      }
+
       const aiAssessmentMatch = path.match(/^\/api\/v1\/epics\/([^/]+)\/ai-assessment$/);
       if (method === "POST" && aiAssessmentMatch) {
         const id = validateUuidParam(aiAssessmentMatch[1]);

@@ -16,6 +16,8 @@ import { OverviewForm } from "@/components/workspace/OverviewForm";
 import { RecommendationsPanel } from "@/components/workspace/RecommendationsPanel";
 import { WorkspaceTabs } from "@/components/workspace/WorkspaceTabs";
 import { ActivityTimeline } from "@/components/workspace/ActivityTimeline";
+import { CommentsPanel } from "@/components/workspace/CommentsPanel";
+import { TransferOwnerDialog } from "@/components/workspace/TransferOwnerDialog";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { useDecisionIntelligence } from "@/features/decision-intelligence/useDecisionIntelligence";
@@ -288,7 +290,10 @@ export default function EpicWorkspacePage({ params }: { params: { epicId: string
             {selectedTab === "Activity" && <ActivityTimeline epicId={params.epicId} />}
           </div>
 
-          {/* Right Panel: Decision Insights on AI Analysis tab, AI Advisor on Business Case & Documents */}
+          {/* Right Panel */}
+          {selectedTab === "Overview" && (
+            <CommentsPanel epicId={params.epicId} />
+          )}
           {selectedTab === "AI Analysis" && (
             <DecisionInsightsPanel
               scores={decision.scores}

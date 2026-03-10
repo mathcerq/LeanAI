@@ -5,7 +5,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { HowItWorksButton } from "@/components/shared/HowItWorksModal";
 import { ScoreBadge } from "@/components/shared/ScoreBadge";
 import { StatusBadge } from "@/components/shared/StatusBadge";
-import { useAuthStore } from "@/stores/auth-store";
+import { useAuthStore, mapToPortalRole } from "@/stores/auth-store";
+import { TransferOwnerDialog } from "@/components/workspace/TransferOwnerDialog";
 import { portalApi } from "@/lib/api/portal-api";
 import type { Epic } from "@/types/epic";
 
@@ -14,9 +15,11 @@ export const EpicHeader = ({ epic }: { epic: Epic }) => {
   const queryClient = useQueryClient();
   const [assigning, setAssigning] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [showTransfer, setShowTransfer] = useState(false);
 
   const isOwner = epic.owner && user?.name && epic.owner === user.name;
   const canClaim = !isOwner && user;
+  const isAdmin = user?.roles ? mapToPortalRole(user.roles) === "PRODUCT_MANAGER" : false;
 
   const handleClaim = async () => {
     if (!user) return;
@@ -53,6 +56,14 @@ export const EpicHeader = ({ epic }: { epic: Epic }) => {
                 {assigning ? "..." : "(Assumir)"}
               </button>
             )}
+            {isAdmin && (
+              <button
+                className="ml-1 text-[10px] text-[var(--lx-gold)] hover:underline"
+                onClick={() => setShowTransfer(true)}
+              >
+                (Transferir)
+              </button>
+            )}
           </span>
           <span className="status-chip">Department: {epic.department ?? "Product"}</span>
           <HowItWorksButton pageKey="epic-workspace" />
@@ -77,6 +88,14 @@ export const EpicHeader = ({ epic }: { epic: Epic }) => {
             </div>
           </div>
         </div>
+      )}
+      {showTransfer && (
+        <TransferOwnerDialog
+          epicId={epic.id}
+          epicTitle={epic.title}
+          currentOwner={epic.owner}
+          onClose={() => setShowTransfer(false)}
+        />
       )}
     </section>
   );

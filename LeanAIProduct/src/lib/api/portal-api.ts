@@ -89,6 +89,16 @@ export interface UserDashboard {
   recent_epics: { id: string; title: string; stage: string; maturity_score: number; updated_at: string }[];
 }
 
+export interface EpicComment {
+  id: string;
+  epic_id: string;
+  author_id: string | null;
+  author_name: string;
+  content: string;
+  mentions: string[];
+  created_at: string;
+}
+
 export interface UserAnalytics {
   epics: { total_created: number; launched: number; in_decision: number; avg_maturity: number };
   approvals: { approved: number; rejected: number; pending: number; request_changes: number };
@@ -262,6 +272,25 @@ export const portalApi = {
   // --- Taxonomy ---
   listTaxonomy: (type: string) =>
     apiFetch<{ id: string; name: string; description?: string }[]>(`/api/v1/config/taxonomy/${type}`),
+
+  // --- Comments ---
+  getEpicComments: (epicId: string) =>
+    apiFetch<EpicComment[]>(`/api/v1/epics/${epicId}/comments`),
+  addEpicComment: (epicId: string, content: string, mentions?: string[]) =>
+    apiFetch<EpicComment>(`/api/v1/epics/${epicId}/comments`, {
+      method: "POST",
+      body: JSON.stringify({ content, mentions }),
+    }),
+
+  // --- Users ---
+  listUsers: () => apiFetch<{ id: string; name: string; email: string }[]>("/api/v1/users"),
+
+  // --- Transfer Ownership ---
+  transferEpicOwner: (epicId: string, ownerName: string, ownerId?: string) =>
+    apiFetch<{ message: string; owner: string }>(`/api/v1/epics/${epicId}/transfer-owner`, {
+      method: "POST",
+      body: JSON.stringify({ owner_name: ownerName, owner_id: ownerId }),
+    }),
 
   // --- User-Scoped ---
   getMyEpics: () => apiFetch<Epic[]>("/api/v1/users/me/epics"),
