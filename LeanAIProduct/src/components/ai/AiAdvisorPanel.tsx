@@ -68,10 +68,8 @@ export const AiAdvisorPanel = ({ epicId }: { epicId?: string }) => {
     return true;
   });
 
-  // Quick actions: artifact names from current stage + capabilities
-  const artifactActions = uniqueStageArtifacts.map((a) => `Gerar ${a.artifact_type.replace(/_/g, " ")}`);
-  const capabilityActions = (capabilitiesQuery.data ?? []).map((cap) => cap.name);
-  const quickActions = [...artifactActions, ...capabilityActions];
+  // Quick actions: only stage artifacts for current stage
+  const quickActions = uniqueStageArtifacts.map((a) => `Gerar ${a.artifact_type.replace(/_/g, " ")}`);
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     { id: "m1", role: "assistant", content: "Olá! Sou seu AI Product Advisor. Selecione uma ação rápida abaixo ou me pergunte qualquer coisa sobre esta iniciativa." },
@@ -397,9 +395,9 @@ export const AiAdvisorPanel = ({ epicId }: { epicId?: string }) => {
         </div>
       </div>
 
-      {/* Quick Actions — dynamic from DB capabilities */}
+      {/* Quick Actions — stage artifacts */}
       <div className="px-4 py-3 border-b border-border bg-surface2/30">
-        {capabilitiesQuery.isLoading ? (
+        {stageArtifactsQuery.isLoading ? (
           <div className="flex gap-2">
             {[1, 2, 3].map((i) => (
               <div key={i} className="h-8 w-36 rounded-full bg-surface2 animate-pulse" />
@@ -408,7 +406,7 @@ export const AiAdvisorPanel = ({ epicId }: { epicId?: string }) => {
         ) : quickActions.length > 0 ? (
           <AiQuickActions actions={quickActions} onRun={handleQuickAction} disabled={isProcessing} />
         ) : (
-          <p className="text-xs text-textMuted">Nenhuma capability configurada. Configure em Admin Console &gt; Capabilities.</p>
+          <p className="text-xs text-textMuted">Nenhum artefato configurado para o estágio {currentStage}. Configure em Admin Console &gt; Workflow &gt; Stage Artifacts.</p>
         )}
       </div>
 
