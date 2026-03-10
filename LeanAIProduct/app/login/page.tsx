@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth-store";
 import { portalApi } from "@/lib/api/portal-api";
@@ -17,6 +17,13 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [appName, setAppName] = useState("LeanAI");
+
+  useEffect(() => {
+    portalApi.getBranding().then((b) => {
+      if (b.app_name) setAppName(b.app_name);
+    }).catch(() => {});
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,7 +56,7 @@ export default function LoginPage() {
         <div className="text-center space-y-2">
           <BrandLogo maxHeight={48} className="mx-auto" />
           <h1 className="text-3xl font-bold" style={{ fontFamily: "var(--font-playfair)" }}>
-            LeanAI
+            {appName}
           </h1>
           <p className="text-sm text-textMuted">Product User Portal</p>
         </div>

@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch, ApiError } from "@/lib/api/client";
 import { useAuthStore } from "@/store/auth-store";
 import type { LoginResponse } from "@/types/auth";
 import { BrandLogo } from "@/components/BrandLogo";
+import { leanAiApi } from "@/lib/api/leanai";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -14,6 +15,13 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [appName, setAppName] = useState("LeanAI");
+
+  useEffect(() => {
+    leanAiApi.getBranding().then((b) => {
+      if (b.app_name) setAppName(b.app_name);
+    }).catch(() => {});
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,7 +53,7 @@ export default function LoginPage() {
         <div className="section-card p-8">
           <div className="text-center mb-8 flex flex-col items-center gap-3">
             <BrandLogo maxHeight={48} />
-            <h1 className="text-3xl font-semibold text-text">LeanAI</h1>
+            <h1 className="text-3xl font-semibold text-text">{appName}</h1>
             <p className="text-textMuted">Admin Console</p>
           </div>
 
