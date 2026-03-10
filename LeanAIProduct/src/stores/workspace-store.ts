@@ -16,8 +16,8 @@ interface WorkspaceStoreState {
 export const workspaceTabs: WorkspaceTab[] = [
   "Overview",
   "AI Analysis",
-  "Business Case",
   "Documents",
+  "Business Case",
   "Activity",
 ];
 

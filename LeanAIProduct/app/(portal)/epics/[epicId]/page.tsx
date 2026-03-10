@@ -33,6 +33,7 @@ export default function EpicWorkspacePage({ params }: { params: { epicId: string
   const setUnsavedChanges = useWorkspaceStore((s) => s.setUnsavedChanges);
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
+  const [selectedInsights, setSelectedInsights] = useState<Set<string>>(new Set());
 
   const epicQuery = useEpicById(params.epicId);
   const { submitApprovalMutation } = useGovernance();
@@ -193,12 +194,20 @@ export default function EpicWorkspacePage({ params }: { params: { epicId: string
                   </section>
                 )}
 
-                {/* AI Generated Insights */}
+                {/* AI Generated Insights — selectable for document generation */}
                 {decision.insights.length > 0 && (
                   <section className="section-card p-4">
-                    <h3 className="text-lg font-semibold mb-3">
-                      AI Generated Insights <span className="badge badge-blue ml-2">{decision.insights.length}</span>
-                    </h3>
+                    <div className="flex items-center justify-between mb-3">
+                      <h3 className="text-lg font-semibold">
+                        AI Generated Insights <span className="badge badge-blue ml-2">{decision.insights.length}</span>
+                      </h3>
+                      {selectedInsights.size > 0 && (
+                        <span className="text-xs text-[var(--lx-gold)]">
+                          {selectedInsights.size} selecionado(s) para geração de documentos
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-textMuted mb-3">Selecione os insights que devem ser considerados na geração de documentos.</p>
                     <div className="space-y-3">
                       {decision.insights.map((insight) => {
                         const colorMap: Record<string, string> = {
@@ -208,25 +217,71 @@ export default function EpicWorkspacePage({ params }: { params: { epicId: string
                           warning: "border-yellow-500/40 bg-yellow-500/5",
                         };
                         const iconMap: Record<string, string> = { risk: "!", opportunity: "+", recommendation: "i", warning: "!" };
+                        const isSelected = selectedInsights.has(insight.id);
                         return (
-                          <div key={insight.id} className={`border rounded-lg p-3 ${colorMap[insight.insightType] ?? "border-border"}`}>
-                            <div className="flex items-start gap-2">
-                              <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0 mt-0.5 border ${colorMap[insight.insightType] ?? ""}`}>
-                                {iconMap[insight.insightType] ?? "?"}
-                              </span>
-                              <div>
-                                <div className="flex items-center gap-2">
-                                  <span className="text-xs font-semibold uppercase tracking-wide text-textMuted">{insight.insightType}</span>
-                                  <span className="text-[10px] text-textMuted">Confidence: {Math.round(insight.confidence)}%</span>
-                                </div>
-                                <p className="text-sm font-medium mt-0.5">{insight.title}</p>
-                                <p className="text-xs text-textDim mt-1">{insight.content}</p>
+                          <label
+                            key={insight.id}
+                            className={`border rounded-lg p-3 flex items-start gap-3 cursor-pointer transition ${
+                              isSelected
+                                ? "border-[var(--lx-gold-border)] bg-[var(--lx-gold-dim)] ring-1 ring-[var(--lx-gold-border)]"
+                                : colorMap[insight.insightType] ?? "border-border"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => {
+                                setSelectedInsights((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(insight.id)) next.delete(insight.id);
+                                  else next.add(insight.id);
+                                  return next;
+                                });
+                              }}
+                              className="mt-1 accent-[var(--lx-gold)] w-4 h-4 flex-shrink-0"
+                            />
+                            <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0 mt-0.5 border ${colorMap[insight.insightType] ?? ""}`}>
+                              {iconMap[insight.insightType] ?? "?"}
+                            </span>
+                            <div className="flex-1">
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-semibold uppercase tracking-wide text-textMuted">{insight.insightType}</span>
+                                <span className="text-[10px] text-textMuted">Confidence: {Math.round(insight.confidence)}%</span>
                               </div>
+                              <p className="text-sm font-medium mt-0.5">{insight.title}</p>
+                              <p className="text-xs text-textDim mt-1">{insight.content}</p>
                             </div>
-                          </div>
+                          </label>
                         );
                       })}
                     </div>
+                    {selectedInsights.size > 0 && (
+                      <div className="mt-3 flex items-center gap-2">
+                        <button
+                          className="text-xs text-textMuted hover:text-textMain"
+                          onClick={() => setSelectedInsights(new Set())}
+                        >
+                          Limpar seleção
+                        </button>
+                        <span className="text-xs text-textMuted">|</span>
+                        <button
+                          className="text-xs text-[var(--lx-gold)] hover:underline"
+                          onClick={() => setSelectedInsights(new Set(decision.insights.map((i) => i.id)))}
+                        >
+                          Selecionar todos
+                        </button>
+                      </div>
+                    )}
+                    {selectedInsights.size === 0 && decision.insights.length > 0 && (
+                      <div className="mt-3">
+                        <button
+                          className="text-xs text-[var(--lx-gold)] hover:underline"
+                          onClick={() => setSelectedInsights(new Set(decision.insights.map((i) => i.id)))}
+                        >
+                          Selecionar todos
+                        </button>
+                      </div>
+                    )}
                   </section>
                 )}
 
