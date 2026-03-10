@@ -39,6 +39,7 @@ jobs:
             type=ref,event=branch
             type=ref,event=tag
             type=sha,prefix=sha-
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/frontend/leanai-product-portal' }}
 
       - name: Build and push product portal image
         uses: docker/build-push-action@v6
@@ -46,6 +47,7 @@ jobs:
           context: ./LeanAIProduct
           file: ./LeanAIProduct/Dockerfile
           push: true
+          provenance: false
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 

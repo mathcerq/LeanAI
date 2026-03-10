@@ -2,7 +2,7 @@ name: Backend CD
 
 on:
   push:
-    branches: ["main", "master"]
+    branches: ["main", "master", "frontend/leanai-product-portal"]
     tags:
       - "v*"
     paths:
@@ -39,7 +39,7 @@ jobs:
             type=ref,event=branch
             type=ref,event=tag
             type=sha,prefix=sha-
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/frontend/leanai-product-portal' || startsWith(github.ref, 'refs/tags/v') }}
 
       - name: Build and push image
         uses: docker/build-push-action@v6
@@ -47,6 +47,7 @@ jobs:
           context: ./BackEnd
           file: ./BackEnd/Dockerfile
           push: true
+          provenance: false
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 

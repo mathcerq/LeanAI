@@ -39,6 +39,8 @@ jobs:
             docker compose pull
             docker compose up -d
             docker image prune -f
+            echo "--- Waiting for services to initialize ---"
+            sleep 20
             echo "--- Container Status ---"
-            docker compose ps
+            docker compose ps -a
           EOF
