@@ -277,6 +277,7 @@ export interface WorkflowStageArtifactRow {
   artifact_type: string;
   required: boolean;
   description: string;
+  template: string;
   created_at: string;
 }
 
@@ -619,9 +620,9 @@ export const leanAiApi = {
     apiFetch<any>(`/api/v1/config/workflow-transitions/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
 
   listWorkflowStageArtifacts: () => apiFetch<WorkflowStageArtifactRow[]>("/api/v1/config/workflow-stage-artifacts"),
-  createWorkflowStageArtifact: (payload: { stage: string; artifact_type: string; required?: boolean; description?: string }) =>
+  createWorkflowStageArtifact: (payload: { stage: string; artifact_type: string; required?: boolean; description?: string; template?: string }) =>
     apiFetch<WorkflowStageArtifactRow>("/api/v1/config/workflow-stage-artifacts", { method: "POST", body: JSON.stringify(payload) }),
-  updateWorkflowStageArtifact: (id: string, payload: { artifact_type?: string; description?: string; required?: boolean }) =>
+  updateWorkflowStageArtifact: (id: string, payload: { artifact_type?: string; description?: string; required?: boolean; template?: string }) =>
     apiFetch<any>(`/api/v1/config/workflow-stage-artifacts/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
 
   listComplianceRules: () => apiFetch<ComplianceRuleRow[]>("/api/v1/config/compliance-rules"),

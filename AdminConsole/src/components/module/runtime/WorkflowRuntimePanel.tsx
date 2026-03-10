@@ -551,8 +551,8 @@ function ArtifactFormModal({
 }: {
   title: string;
   stageNames: string[];
-  form: { stage: string; artifact_type: string; required: boolean; description: string };
-  setForm: (f: { stage: string; artifact_type: string; required: boolean; description: string }) => void;
+  form: { stage: string; artifact_type: string; required: boolean; description: string; template: string };
+  setForm: (f: { stage: string; artifact_type: string; required: boolean; description: string; template: string }) => void;
   onSubmit: () => void;
   onClose: () => void;
   isPending: boolean;
@@ -561,17 +561,18 @@ function ArtifactFormModal({
   disableStage?: boolean;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={onClose}>
       <div
-        className="bg-surfaceMain border border-border rounded-lg shadow-xl w-full max-w-lg mx-4 flex flex-col"
+        className="border border-border rounded-lg shadow-xl w-full max-w-lg mx-4 flex flex-col max-h-[90vh]"
+        style={{ backgroundColor: "var(--dk-surface, #18181B)" }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between p-4 border-b border-border">
+        <div className="flex items-center justify-between p-4 border-b border-border flex-shrink-0">
           <h3 className="font-semibold text-lg">{title}</h3>
           <button className="text-textMuted hover:text-textMain text-lg" onClick={onClose}>✕</button>
         </div>
 
-        <div className="p-4 space-y-4">
+        <div className="p-4 space-y-4 overflow-y-auto">
           <div>
             <label className="text-xs text-textMuted block mb-1">Stage</label>
             <select
@@ -608,6 +609,17 @@ function ArtifactFormModal({
             />
           </div>
 
+          <div>
+            <label className="text-xs text-textMuted block mb-1">Template (AI generation prompt)</label>
+            <textarea
+              className="form-input w-full font-mono text-xs"
+              rows={10}
+              placeholder={"Write the template or prompt that AI will use to generate this artifact.\n\nExample:\n# Risk Assessment\n## Executive Summary\n...\n## Risk Categories\n- Market Risk\n- Technical Risk\n..."}
+              value={form.template}
+              onChange={(e) => setForm({ ...form, template: e.target.value })}
+            />
+          </div>
+
           <label className="flex items-center gap-2 text-sm cursor-pointer">
             <input
               type="checkbox"
@@ -620,7 +632,7 @@ function ArtifactFormModal({
           {error && <p className="text-xs text-red-400">{error}</p>}
         </div>
 
-        <div className="flex items-center justify-end gap-2 p-4 border-t border-border">
+        <div className="flex items-center justify-end gap-2 p-4 border-t border-border flex-shrink-0">
           <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
           <button
             className="btn btn-primary"
@@ -651,6 +663,7 @@ function ArtifactEditor({
     artifact_type: "",
     required: true,
     description: "",
+    template: "",
   });
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -671,6 +684,7 @@ function ArtifactEditor({
       artifact_type?: string;
       description?: string;
       required?: boolean;
+      template?: string;
     }) => leanAiApi.updateWorkflowStageArtifact(id, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["workflow-stage-artifacts"] });
@@ -687,7 +701,7 @@ function ArtifactEditor({
   });
 
   const openCreate = () => {
-    setForm({ stage: stageNames[3] ?? "BUSINESS_CASE", artifact_type: "", required: true, description: "" });
+    setForm({ stage: stageNames[3] ?? "BUSINESS_CASE", artifact_type: "", required: true, description: "", template: "" });
     setModal({ mode: "create" });
   };
 
@@ -697,6 +711,7 @@ function ArtifactEditor({
       artifact_type: row.artifact_type,
       required: row.required,
       description: row.description ?? "",
+      template: (row as any).template ?? "",
     });
     setModal({ mode: "edit", id: row.id });
     setConfirmDeleteId(null);
@@ -791,6 +806,7 @@ function ArtifactEditor({
                 artifact_type: form.artifact_type,
                 description: form.description,
                 required: form.required,
+                template: form.template,
               });
             } else {
               createMutation.mutate(form);

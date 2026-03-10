@@ -336,16 +336,16 @@ export class ConfigCrudHandlers {
     return { status: 200, body: rows };
   }
 
-  async createWorkflowStageArtifact(body: { stage: string; artifact_type: string; required?: boolean; description?: string }): Promise<HttpResponse> {
+  async createWorkflowStageArtifact(body: { stage: string; artifact_type: string; required?: boolean; description?: string; template?: string }): Promise<HttpResponse> {
     const id = randomUUID();
     await this.db.query(
-      `INSERT INTO workflow_stage_artifacts (id, stage, artifact_type, required, description) VALUES ($1, $2, $3, $4, $5)`,
-      [id, body.stage, body.artifact_type, body.required ?? true, body.description ?? ""],
+      `INSERT INTO workflow_stage_artifacts (id, stage, artifact_type, required, description, template) VALUES ($1, $2, $3, $4, $5, $6)`,
+      [id, body.stage, body.artifact_type, body.required ?? true, body.description ?? "", body.template ?? ""],
     );
     return { status: 201, body: { id, ...body } };
   }
 
-  async updateWorkflowStageArtifact(id: string, body: { stage?: string; artifact_type?: string; required?: boolean; description?: string }): Promise<HttpResponse> {
+  async updateWorkflowStageArtifact(id: string, body: { stage?: string; artifact_type?: string; required?: boolean; description?: string; template?: string }): Promise<HttpResponse> {
     const sets: string[] = [];
     const vals: unknown[] = [];
     let idx = 1;
@@ -353,6 +353,7 @@ export class ConfigCrudHandlers {
     if (body.artifact_type !== undefined) { sets.push(`artifact_type = $${idx++}`); vals.push(body.artifact_type); }
     if (body.required !== undefined) { sets.push(`required = $${idx++}`); vals.push(body.required); }
     if (body.description !== undefined) { sets.push(`description = $${idx++}`); vals.push(body.description); }
+    if (body.template !== undefined) { sets.push(`template = $${idx++}`); vals.push(body.template); }
     if (sets.length === 0) return { status: 200, body: { message: "nothing to update" } };
     vals.push(id);
     await this.db.query(`UPDATE workflow_stage_artifacts SET ${sets.join(", ")} WHERE id = $${idx}`, vals);
