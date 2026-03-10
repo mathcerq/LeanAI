@@ -153,6 +153,21 @@ export const startNodeHttpServer = (
 
     const respondValidation = (message: string): void => respond(422, { message });
 
+    // Helper to record activity in audit_trail (fire-and-forget)
+    const logActivity = (action: string, entityId: string, entityName?: string, details?: Record<string, unknown>) => {
+      if (!configCrud) return;
+      const jwt = extractJwt(headers);
+      configCrud.recordAudit({
+        actor_id: jwt?.sub,
+        actor_name: jwt?.name ?? jwt?.email ?? "System",
+        action,
+        entity_type: "epic",
+        entity_id: entityId,
+        entity_name: entityName,
+        details,
+      }).catch(() => {}); // non-blocking
+    };
+
     try {
       if (method === "GET" && path === "/health/live") {
         return respond(200, { status: "alive", time: new Date().toISOString() });
@@ -256,6 +271,7 @@ export const startNodeHttpServer = (
           values,
         );
         const { rows } = await configCrud.db.query(`SELECT * FROM epics WHERE id = $1`, [id.value]);
+        logActivity("Epic draft saved", id.value, rows[0]?.title, { fields: Object.keys(body) });
         return respond(200, rows[0] ?? { message: "updated" });
       }
 
@@ -287,6 +303,7 @@ export const startNodeHttpServer = (
         const validated = validateStructureEpicRequest(body);
         if (!validated.ok) return respondValidation(validated.message);
         const response = await handlers.structureEpic(id.value, validated.value as any);
+        if (response.status < 300) logActivity("Epic structured", id.value, undefined, { stage: "STRUCTURE" });
         return respond(response.status, response.body);
       }
 
@@ -316,6 +333,7 @@ export const startNodeHttpServer = (
         const nextStage = stageOrder[currentIdx + 1];
         await configCrud.db.query(`UPDATE epics SET stage = $1 WHERE id = $2`, [nextStage, id.value]);
         const { rows: updated } = await configCrud.db.query(`SELECT * FROM epics WHERE id = $1`, [id.value]);
+        logActivity("Stage advanced", id.value, updated[0]?.title, { from: rows[0].stage, to: nextStage });
         return respond(200, updated[0]);
       }
 
@@ -343,6 +361,7 @@ export const startNodeHttpServer = (
           );
         }
         const { rows: updated } = await configCrud.db.query(`SELECT * FROM epics WHERE id = $1`, [id.value]);
+        logActivity("Stage reverted", id.value, updated[0]?.title, { from: rows[0].stage, to: prevStage, comments: body.comments });
         return respond(200, updated[0]);
       }
 
@@ -365,11 +384,25 @@ export const startNodeHttpServer = (
         return respond(200, rows);
       }
 
+      // Per-epic activity timeline
+      const epicActivityMatch = path.match(/^\/api\/v1\/epics\/([^/]+)\/activity$/);
+      if (method === "GET" && epicActivityMatch) {
+        const id = validateUuidParam(epicActivityMatch[1]);
+        if (!id.ok) return respondValidation(id.message);
+        const limit = parseInt(url.searchParams.get("limit") ?? "50", 10);
+        const { rows } = await configCrud.db.query(
+          `SELECT id, actor_name, action, details, created_at FROM audit_trail WHERE entity_type = 'epic' AND entity_id = $1 ORDER BY created_at DESC LIMIT $2`,
+          [id.value, limit],
+        );
+        return respond(200, rows);
+      }
+
       const aiAssessmentMatch = path.match(/^\/api\/v1\/epics\/([^/]+)\/ai-assessment$/);
       if (method === "POST" && aiAssessmentMatch) {
         const id = validateUuidParam(aiAssessmentMatch[1]);
         if (!id.ok) return respondValidation(id.message);
         const response = await handlers.runAiAssessment(id.value);
+        if (response.status < 300) logActivity("AI assessment executed", id.value);
         return respond(response.status, response.body);
       }
       if (method === "GET" && aiAssessmentMatch) {
@@ -527,6 +560,7 @@ Estágio atual: ${epic.stage}`;
             await configCrud.db.query(`DELETE FROM artifacts WHERE epic_id = $1 AND type = $2 AND id != $3`, [id.value, artifactType, existing[0].id]);
           }
 
+          logActivity("Artifact generated", id.value, epic.title, { artifact_type: artifactType, model });
           return respond(200, { id: existing[0]?.id ?? artifactId, type: artifactType, markdown: generatedContent, generated: true });
         } catch (err) {
           const msg = err instanceof Error ? err.message : "Unknown error";
@@ -763,6 +797,7 @@ Estágio atual: ${epic.stage}`;
         const validated = validateApprovalRequest(body);
         if (!validated.ok) return respondValidation(validated.message);
         const response = await handlers.submitApproval(id.value, validated.value as any);
+        if (response.status < 300) logActivity("Approval submitted", id.value, undefined, { department: (validated.value as any).department, status: (validated.value as any).status });
         return respond(response.status, response.body);
       }
 
@@ -774,6 +809,7 @@ Estágio atual: ${epic.stage}`;
         const validated = validateDecisionRequest(body);
         if (!validated.ok) return respondValidation(validated.message);
         const response = await handlers.recordDecision(id.value, validated.value as any);
+        if (response.status < 300) logActivity("Decision recorded", id.value, undefined, { decision: (validated.value as any).decision });
         return respond(response.status, response.body);
       }
 

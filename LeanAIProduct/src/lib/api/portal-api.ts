@@ -224,6 +224,10 @@ export const portalApi = {
   getDecisionRuns: (epicId: string) =>
     apiFetch<{ runs: AnalysisRun[] }>(`/api/v2/decision/runs/${epicId}`),
 
+  // --- Activity ---
+  getEpicActivity: (epicId: string) =>
+    apiFetch<{ id: string; actor_name: string; action: string; details: Record<string, unknown>; created_at: string }[]>(`/api/v1/epics/${epicId}/activity`),
+
   // --- Workflow / Journey ---
   listWorkflowTransitions: () => apiFetch<{ id: string; from_stage: string; to_stage: string; condition: string; auto: boolean }[]>("/api/v1/config/workflow-transitions"),
   listJourneyStages: () => apiFetch<{ id: string; name: string; display_name: string; description: string; stage_order: number; is_enabled: boolean; kb_query?: string }[]>("/api/v1/config/journey-stages"),

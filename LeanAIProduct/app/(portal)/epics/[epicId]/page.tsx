@@ -285,7 +285,7 @@ export default function EpicWorkspacePage({ params }: { params: { epicId: string
                 />
               </>
             )}
-            {selectedTab === "Activity" && <ActivityTimeline />}
+            {selectedTab === "Activity" && <ActivityTimeline epicId={epicId} />}
           </div>
 
           {/* Right Panel: Decision Insights on AI Analysis tab, AI Advisor on Business Case & Documents */}
