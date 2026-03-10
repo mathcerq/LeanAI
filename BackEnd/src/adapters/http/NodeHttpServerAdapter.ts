@@ -629,28 +629,19 @@ Estágio atual: ${epic.stage}`;
             usageLogger.log({ feature: "artifact_generation", model, promptTokens: llmData.usage.prompt_tokens, completionTokens: llmData.usage.completion_tokens, totalTokens: llmData.usage.total_tokens });
           }
 
-          // Upsert artifact with real content
-          const crypto = await import("node:crypto");
-          const artifactId = crypto.randomUUID();
-          await configCrud.db.query(
+          // Upsert artifact by (epic_id, type)
+          const contentJson = JSON.stringify({ source: "ai_generated", markdown: generatedContent, model, generated_at: new Date().toISOString() });
+          const { rows: upserted } = await configCrud.db.query(
             `INSERT INTO artifacts (id, epic_id, type, content, generated_by_ai, created_at)
-             VALUES ($1, $2, $3, $4, TRUE, NOW())
-             ON CONFLICT ON CONSTRAINT artifacts_pkey DO UPDATE SET content = $4`,
-            [artifactId, id.value, artifactType, JSON.stringify({ source: "ai_generated", markdown: generatedContent, model, generated_at: new Date().toISOString() })],
+             VALUES (uuid_generate_v4(), $1, $2, $3, TRUE, NOW())
+             ON CONFLICT ON CONSTRAINT artifacts_epic_type_uq
+             DO UPDATE SET content = $3, created_at = NOW()
+             RETURNING id`,
+            [id.value, artifactType, contentJson],
           );
-
-          // Check if artifact already exists, update instead
-          const { rows: existing } = await configCrud.db.query(
-            `SELECT id FROM artifacts WHERE epic_id = $1 AND type = $2`,
-            [id.value, artifactType],
-          );
-          if (existing.length > 1) {
-            // Clean up duplicate, keep the newest
-            await configCrud.db.query(`DELETE FROM artifacts WHERE epic_id = $1 AND type = $2 AND id != $3`, [id.value, artifactType, existing[0].id]);
-          }
 
           logActivity("Artifact generated", id.value, epic.title, { artifact_type: artifactType, model });
-          return respond(200, { id: existing[0]?.id ?? artifactId, type: artifactType, markdown: generatedContent, generated: true });
+          return respond(200, { id: upserted[0].id, type: artifactType, markdown: generatedContent, generated: true });
         } catch (err) {
           const msg = err instanceof Error ? err.message : "Unknown error";
           return respond(500, { message: `Artifact generation failed: ${msg}` });
