@@ -433,14 +433,19 @@ Concorrentes: ${Array.isArray(epic.competitors) ? epic.competitors.join(", ") : 
 Oportunidade de mercado: ${epic.market_opportunity ?? "N/A"}
 Estágio atual: ${epic.stage}`;
 
-        // Load existing insights
-        const { rows: insightRows } = await configCrud.db.query(
-          `SELECT title, content, insight_type, confidence FROM decision_insights WHERE epic_id = $1 ORDER BY confidence DESC LIMIT 10`,
-          [id.value],
-        );
-        const insightsContext = insightRows.length > 0
-          ? `\n\nInsights da análise de IA:\n${insightRows.map((i: Record<string, unknown>) => `- [${i.insight_type}] ${i.title}: ${i.content}`).join("\n")}`
-          : "";
+        // Load existing insights (non-fatal — table may not exist yet)
+        let insightsContext = "";
+        try {
+          const { rows: insightRows } = await configCrud.db.query(
+            `SELECT title, content, insight_type, confidence FROM decision_insights WHERE epic_id = $1 ORDER BY confidence DESC LIMIT 10`,
+            [id.value],
+          );
+          if (insightRows.length > 0) {
+            insightsContext = `\n\nInsights da análise de IA:\n${insightRows.map((i: Record<string, unknown>) => `- [${i.insight_type}] ${i.title}: ${i.content}`).join("\n")}`;
+          }
+        } catch {
+          // Table may not exist — continue without insights
+        }
 
         // Resolve prompt: 1) from request body, 2) from workflow_stage_artifacts template, 3) hardcoded fallback
         let prompt: string | undefined = templateFromBody;
