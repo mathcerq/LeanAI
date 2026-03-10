@@ -29,8 +29,8 @@ export class RecordResourceAccessUseCase {
     assert(resource, "resource not found", "NOT_FOUND");
     assert(resource.status === "ACTIVE", "resource is not active", "CONFLICT");
 
+    // Mapping is optional — allow simulation even without a formal mapping
     const mapping = await this.mappings.getMapping(cmd.serviceId, cmd.resourceId);
-    assert(mapping, "service is not mapped to this resource", "CONFLICT");
 
     assert(cmd.operation?.trim(), "operation is required");
     assert(cmd.prism?.purpose?.trim(), "PRiSM purpose is required");

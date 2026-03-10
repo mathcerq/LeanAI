@@ -1306,15 +1306,15 @@ export class ConfigCrudHandlers {
 
   async getBranding(): Promise<HttpResponse> {
     const { rows } = await this.db.query(
-      `SELECT logo_url, logo_url_dark, logo_url_light, btn_gradient_start, btn_gradient_end, border_color, updated_at FROM branding_config WHERE id = 'default'`,
+      `SELECT logo_url, logo_url_dark, logo_url_light, btn_gradient_start, btn_gradient_end, border_color, company_name, app_name, updated_at FROM branding_config WHERE id = 'default'`,
     );
     if (rows.length === 0) {
-      return { status: 200, body: { logo_url: "", logo_url_dark: "", logo_url_light: "", btn_gradient_start: "#BFA15F", btn_gradient_end: "#BFA15F", border_color: "#27272A" } };
+      return { status: 200, body: { logo_url: "", logo_url_dark: "", logo_url_light: "", btn_gradient_start: "#BFA15F", btn_gradient_end: "#BFA15F", border_color: "#27272A", company_name: "", app_name: "" } };
     }
     return { status: 200, body: rows[0] };
   }
 
-  async updateBranding(body: { logo_url?: string; btn_gradient_start?: string; btn_gradient_end?: string; border_color?: string }): Promise<HttpResponse> {
+  async updateBranding(body: { logo_url?: string; btn_gradient_start?: string; btn_gradient_end?: string; border_color?: string; company_name?: string; app_name?: string }): Promise<HttpResponse> {
     const sets: string[] = ["updated_at = NOW()"];
     const vals: unknown[] = [];
     let idx = 1;
@@ -1322,6 +1322,8 @@ export class ConfigCrudHandlers {
     if (body.btn_gradient_start !== undefined) { sets.push(`btn_gradient_start = $${idx++}`); vals.push(body.btn_gradient_start); }
     if (body.btn_gradient_end !== undefined) { sets.push(`btn_gradient_end = $${idx++}`); vals.push(body.btn_gradient_end); }
     if (body.border_color !== undefined) { sets.push(`border_color = $${idx++}`); vals.push(body.border_color); }
+    if (body.company_name !== undefined) { sets.push(`company_name = $${idx++}`); vals.push(body.company_name); }
+    if (body.app_name !== undefined) { sets.push(`app_name = $${idx++}`); vals.push(body.app_name); }
     await this.db.query(`UPDATE branding_config SET ${sets.join(", ")} WHERE id = 'default'`, vals);
     return this.getBranding();
   }

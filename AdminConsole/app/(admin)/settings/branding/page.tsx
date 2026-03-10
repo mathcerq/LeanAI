@@ -10,6 +10,8 @@ interface BrandingConfig {
   btn_gradient_start: string;
   btn_gradient_end: string;
   border_color: string;
+  company_name: string;
+  app_name: string;
 }
 
 const PRESET_COLORS = [
@@ -37,6 +39,8 @@ export default function BrandingSettingsPage() {
     btn_gradient_start: "#BFA15F",
     btn_gradient_end: "#BFA15F",
     border_color: "#27272A",
+    company_name: "",
+    app_name: "",
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -61,6 +65,8 @@ export default function BrandingSettingsPage() {
         btn_gradient_start: config.btn_gradient_start,
         btn_gradient_end: config.btn_gradient_end,
         border_color: config.border_color,
+        company_name: config.company_name,
+        app_name: config.app_name,
       });
       setConfig((prev) => ({ ...prev, ...updated }));
       applyLivePreview({ ...config, ...updated });
@@ -183,6 +189,36 @@ export default function BrandingSettingsPage() {
           {message.text}
         </div>
       )}
+
+      {/* Company & App Name */}
+      <section className="section-card p-6 space-y-5">
+        <h2 className="text-lg font-semibold">Identidade</h2>
+        <p className="text-sm text-textMuted">
+          Nome da empresa e da aplicação. Exibidos em PDFs gerados, cabeçalhos e rodapés.
+        </p>
+        <div className="grid md:grid-cols-2 gap-6">
+          <div className="space-y-2">
+            <label className="block text-sm font-medium">Nome da Empresa</label>
+            <input
+              type="text"
+              value={config.company_name}
+              onChange={(e) => setConfig((prev) => ({ ...prev, company_name: e.target.value }))}
+              className="form-input w-full text-sm"
+              placeholder="Ex: TIM Brasil"
+            />
+          </div>
+          <div className="space-y-2">
+            <label className="block text-sm font-medium">Nome da Aplicação</label>
+            <input
+              type="text"
+              value={config.app_name}
+              onChange={(e) => setConfig((prev) => ({ ...prev, app_name: e.target.value }))}
+              className="form-input w-full text-sm"
+              placeholder="Ex: LeanAI Platform"
+            />
+          </div>
+        </div>
+      </section>
 
       {/* Logo Upload */}
       <section className="section-card p-6 space-y-5">
@@ -451,6 +487,8 @@ export default function BrandingSettingsPage() {
               btn_gradient_start: "#BFA15F",
               btn_gradient_end: "#BFA15F",
               border_color: "#27272A",
+              company_name: config.company_name,
+              app_name: config.app_name,
             };
             setConfig(reset);
             applyLivePreview(reset);

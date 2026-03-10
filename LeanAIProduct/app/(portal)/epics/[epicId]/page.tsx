@@ -96,7 +96,7 @@ export default function EpicWorkspacePage({ params }: { params: { epicId: string
         <EpicHeader epic={epic} />
 
         <WorkspaceTabs>
-          {nextStageLabel && currentStage !== "IDEA" && (
+          {nextStageLabel && (
             <button
               className="ml-auto shrink-0 inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-semibold border border-[var(--lx-gold-border)] bg-[var(--lx-gold-dim)] text-[var(--lx-gold)] hover:bg-[var(--lx-gold)] hover:text-black transition disabled:opacity-40"
               disabled={executingNextAction}

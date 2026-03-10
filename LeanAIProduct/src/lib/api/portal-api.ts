@@ -299,6 +299,10 @@ export const portalApi = {
       body: JSON.stringify({ owner_name: ownerName, owner_id: ownerId }),
     }),
 
+  // --- Branding ---
+  getBranding: () =>
+    apiFetch<{ logo_url: string; logo_url_dark: string; logo_url_light: string; company_name: string; app_name: string }>("/api/v1/config/branding"),
+
   // --- User-Scoped ---
   getMyEpics: () => apiFetch<Epic[]>("/api/v1/users/me/epics"),
   getMyPendingApprovals: () => apiFetch<PendingApproval[]>("/api/v1/users/me/pending-approvals"),

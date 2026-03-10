@@ -888,9 +888,9 @@ export const leanAiApi = {
   // --- Branding ---
 
   getBranding: () =>
-    apiFetch<{ logo_url: string; logo_url_dark: string; logo_url_light: string; btn_gradient_start: string; btn_gradient_end: string; border_color: string; updated_at: string }>("/api/v1/config/branding"),
-  updateBranding: (payload: { logo_url?: string; btn_gradient_start?: string; btn_gradient_end?: string; border_color?: string }) =>
-    apiFetch<{ logo_url: string; btn_gradient_start: string; btn_gradient_end: string; border_color: string }>("/api/v1/config/branding", {
+    apiFetch<{ logo_url: string; logo_url_dark: string; logo_url_light: string; btn_gradient_start: string; btn_gradient_end: string; border_color: string; company_name: string; app_name: string; updated_at: string }>("/api/v1/config/branding"),
+  updateBranding: (payload: { logo_url?: string; btn_gradient_start?: string; btn_gradient_end?: string; border_color?: string; company_name?: string; app_name?: string }) =>
+    apiFetch<{ logo_url: string; btn_gradient_start: string; btn_gradient_end: string; border_color: string; company_name: string; app_name: string }>("/api/v1/config/branding", {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
