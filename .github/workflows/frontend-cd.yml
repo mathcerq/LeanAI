@@ -34,7 +34,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/maxcardoso-git/leanai-admin-console
+          images: ghcr.io/maxcardoso-git/leanai-console
           tags: |
             type=ref,event=branch
             type=ref,event=tag
