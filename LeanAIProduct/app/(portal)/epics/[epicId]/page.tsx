@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AiAdvisorPanel } from "@/components/ai/AiAdvisorPanel";
 import { RoleGuard } from "@/components/layout/RoleGuard";
 import { AiInsightsPanel } from "@/components/workspace/AiInsightsPanel";
@@ -22,6 +22,7 @@ import { ErrorState } from "@/components/shared/ErrorState";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { useDecisionIntelligence } from "@/features/decision-intelligence/useDecisionIntelligence";
 import { useEpicById } from "@/features/epics/useEpics";
+import { useJourneyStages } from "@/features/journey/useJourneyStages";
 import { useGovernance } from "@/features/governance/useGovernance";
 import { mockApprovalQueue } from "@/lib/api/mock-adapters";
 import { portalApi } from "@/lib/api/portal-api";
@@ -38,6 +39,14 @@ export default function EpicWorkspacePage({ params }: { params: { epicId: string
   const epicQuery = useEpicById(params.epicId);
   const { submitApprovalMutation } = useGovernance();
   const decision = useDecisionIntelligence(params.epicId);
+  const { displayNameMap, nextStageMap } = useJourneyStages();
+  const [executingNextAction, setExecutingNextAction] = useState(false);
+
+  const stageArtifactsQuery = useQuery({
+    queryKey: ["workflow-stage-artifacts"],
+    queryFn: portalApi.listWorkflowStageArtifacts,
+    staleTime: 10 * 60 * 1000,
+  });
 
   const approvals = useMemo(() => {
     const epic = epicQuery.data;
@@ -52,11 +61,56 @@ export default function EpicWorkspacePage({ params }: { params: { epicId: string
   const latestRun = decision.runs[0];
   const riskMeta = decision.scores?.scoringMetadata as Record<string, Record<string, Record<string, number>>> | undefined;
 
+  const currentStage = epic.stage ?? "IDEA";
+  const nextStage = nextStageMap[currentStage];
+  const nextStageLabel = nextStage ? (displayNameMap[nextStage] ?? nextStage) : null;
+  const currentStageLabel = displayNameMap[currentStage] ?? currentStage;
+
+  const handleExecuteNextAction = async () => {
+    if (!epic || executingNextAction) return;
+    setExecutingNextAction(true);
+    try {
+      const stageArtifactConfigs = (stageArtifactsQuery.data ?? []).filter((a) => a.stage === currentStage);
+      const seenExec = new Set<string>();
+      const artifactsToGenerate = stageArtifactConfigs.filter((a) => {
+        if (seenExec.has(a.artifact_type)) return false;
+        seenExec.add(a.artifact_type);
+        return true;
+      });
+      await Promise.allSettled(
+        artifactsToGenerate.map((a) => portalApi.generateArtifact(epic.id, a.artifact_type, a.template)),
+      );
+      await portalApi.triggerStageAI(epic.id, currentStage).catch(() => {});
+      queryClient.invalidateQueries({ queryKey: ["epic", epic.id] });
+      queryClient.invalidateQueries({ queryKey: ["epic-artifacts", epic.id] });
+      queryClient.invalidateQueries({ queryKey: ["my-epics"] });
+      queryClient.invalidateQueries({ queryKey: ["epics"] });
+    } catch { /* handled silently */ } finally {
+      setExecutingNextAction(false);
+    }
+  };
+
   return (
     <RoleGuard path="/epics">
       <div className="portal-grid">
         <EpicHeader epic={epic} />
-        <WorkspaceTabs />
+
+        <WorkspaceTabs>
+          {nextStageLabel && currentStage !== "IDEA" && (
+            <button
+              className="ml-auto shrink-0 inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-semibold border border-[var(--lx-gold-border)] bg-[var(--lx-gold-dim)] text-[var(--lx-gold)] hover:bg-[var(--lx-gold)] hover:text-black transition disabled:opacity-40"
+              disabled={executingNextAction}
+              onClick={handleExecuteNextAction}
+            >
+              {executingNextAction ? (
+                <svg className="animate-spin w-3.5 h-3.5" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" strokeDasharray="31.4 31.4" strokeLinecap="round" /></svg>
+              ) : (
+                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M13 5l7 7-7 7M5 12h14" /></svg>
+              )}
+              {executingNextAction ? "Executando..." : `AI: Preparar para ${nextStageLabel}`}
+            </button>
+          )}
+        </WorkspaceTabs>
 
         <div className="portal-workspace-grid">
           <div className="space-y-4">

@@ -5,7 +5,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AiChatInput } from "@/components/ai/AiChatInput";
 import { AiChatMessage } from "@/components/ai/AiChatMessage";
 import { AiQuickActions, AiSpinner } from "@/components/ai/AiQuickActions";
-import { AiRecommendationCard } from "@/components/ai/AiRecommendationCard";
 import { portalApi } from "@/lib/api/portal-api";
 
 interface ChatMessage {
@@ -243,137 +242,6 @@ export const AiAdvisorPanel = ({ epicId }: { epicId?: string }) => {
   };
 
   const score = assessmentQuery.data?.score;
-  const [executingAction, setExecutingAction] = useState(false);
-
-  // Compute journey-driven next action
-  const computeNextAction = () => {
-    const epic = epicQuery.data;
-    const transitions = transitionsQuery.data ?? [];
-    const stages = journeyQuery.data ?? [];
-
-    if (!epic || transitions.length === 0) {
-      return {
-        text: "Execute uma análise de IA para começar a obter insights sobre esta iniciativa.",
-        stageBadge: undefined as string | undefined,
-        canExecute: false,
-        executeLabel: "Executar",
-      };
-    }
-
-    const currentStage = epic.stage ?? "IDEA";
-    const transition = transitions.find((t) => t.from_stage === currentStage);
-
-    if (!transition) {
-      return {
-        text: "Esta iniciativa chegou ao final da jornada. Parabéns!",
-        stageBadge: currentStage,
-        canExecute: false,
-        executeLabel: "Executar",
-      };
-    }
-
-    const nextStage = stages.find((s) => s.name === transition.to_stage);
-    const nextDisplayName = nextStage?.display_name ?? transition.to_stage;
-
-    // Map stage transitions to actionable descriptions and labels
-    const stageActions: Record<string, { text: string; label: string }> = {
-      IDEA: {
-        text: `Complete a descrição e detalhes da iniciativa para avançar para "${nextDisplayName}".`,
-        label: "Estruturar",
-      },
-      STRUCTURE: {
-        text: `A iniciativa está estruturada. Execute a análise de IA para avaliar viabilidade e avançar para "${nextDisplayName}".`,
-        label: "Analisar com IA",
-      },
-      AI_ANALYSIS: {
-        text: `Análise de IA concluída. Gere o Business Case para avançar para "${nextDisplayName}".`,
-        label: "Gerar Business Case",
-      },
-      BUSINESS_CASE: {
-        text: `Business Case pronto. Submeta para aprovação de governança para avançar para "${nextDisplayName}".`,
-        label: "Submeter Governança",
-      },
-      GOVERNANCE: {
-        text: `Aprovações de governança em andamento. Avance para "${nextDisplayName}" após aprovação.`,
-        label: "Registrar Decisão",
-      },
-      DECISION: {
-        text: `Decisão registrada. Promova para o board de iniciativas para avançar para "${nextDisplayName}".`,
-        label: "Promover",
-      },
-    };
-
-    const action = stageActions[currentStage] ?? {
-      text: transition.condition || `Próximo passo: avançar para "${nextDisplayName}".`,
-      label: "Executar",
-    };
-
-    // Condition from DB overrides default text if present
-    const text = transition.condition
-      ? `${transition.condition} → Próxima etapa: "${nextDisplayName}"`
-      : action.text;
-
-    return {
-      text,
-      stageBadge: currentStage,
-      canExecute: currentStage !== "IDEA", // IDEA requires manual editing
-      executeLabel: action.label,
-    };
-  };
-
-  const nextActionInfo = computeNextAction();
-
-  const handleExecuteNextAction = async () => {
-    const epic = epicQuery.data;
-    if (!epic || !epicId) return;
-
-    setExecutingAction(true);
-    const currentStage = epic.stage ?? "IDEA";
-
-    try {
-      // Use dynamic stage artifacts from DB config (with templates)
-      const stageArtifactConfigs = (stageArtifactsQuery.data ?? []).filter((a) => a.stage === currentStage);
-      // Deduplicate
-      const seenExec = new Set<string>();
-      const artifactsToGenerate = stageArtifactConfigs.filter((a) => {
-        if (seenExec.has(a.artifact_type)) return false;
-        seenExec.add(a.artifact_type);
-        return true;
-      });
-
-      // Generate artifacts for the current stage using their templates
-      const artifactResults = await Promise.allSettled(
-        artifactsToGenerate.map((a) => portalApi.generateArtifact(epicId, a.artifact_type, a.template)),
-      );
-      const generatedCount = artifactResults.filter((r) => r.status === "fulfilled").length;
-
-      // Also trigger StageAI
-      await portalApi.triggerStageAI(epicId, currentStage).catch(() => {});
-      assessmentQuery.refetch();
-
-      const artifactMsg = generatedCount > 0
-        ? ` ${generatedCount} artefato(s) gerado(s) — veja na aba Documents.`
-        : "";
-      setMessages((prev) => [
-        ...prev,
-        { id: `m-${Date.now()}-assistant`, role: "assistant", content: `Ação de IA executada para o estágio "${currentStage}".${artifactMsg}` },
-      ]);
-
-      // Refresh data
-      queryClient.invalidateQueries({ queryKey: ["epic", epicId] });
-      queryClient.invalidateQueries({ queryKey: ["epic-artifacts", epicId] });
-      queryClient.invalidateQueries({ queryKey: ["my-epics"] });
-      queryClient.invalidateQueries({ queryKey: ["epics"] });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Erro desconhecido";
-      setMessages((prev) => [
-        ...prev,
-        { id: `m-${Date.now()}-assistant`, role: "assistant", content: `Erro ao executar ação: ${msg}` },
-      ]);
-    } finally {
-      setExecutingAction(false);
-    }
-  };
 
   return (
     <div className="section-card flex flex-col h-[calc(100vh-200px)] min-h-[500px]">
@@ -432,18 +300,6 @@ export const AiAdvisorPanel = ({ epicId }: { epicId?: string }) => {
           </div>
         )}
         <div ref={chatEndRef} />
-      </div>
-
-      {/* Recommendation — journey-driven */}
-      <div className="px-4 py-3 border-t border-border">
-        <AiRecommendationCard
-          title="Próxima melhor ação"
-          text={nextActionInfo.text}
-          stageBadge={nextActionInfo.stageBadge}
-          onExecute={nextActionInfo.canExecute ? handleExecuteNextAction : undefined}
-          executeLabel={nextActionInfo.executeLabel}
-          executing={executingAction}
-        />
       </div>
 
       {/* Input */}

@@ -2,7 +2,7 @@
 
 import { workspaceTabs, useWorkspaceStore } from "@/stores/workspace-store";
 
-export const WorkspaceTabs = () => {
+export const WorkspaceTabs = ({ children }: { children?: React.ReactNode }) => {
   const selectedTab = useWorkspaceStore((s) => s.selectedTab);
   const setSelectedTab = useWorkspaceStore((s) => s.setSelectedTab);
 
@@ -22,6 +22,7 @@ export const WorkspaceTabs = () => {
             {tab}
           </button>
         ))}
+        {children}
       </div>
     </div>
   );
