@@ -43,6 +43,7 @@ const mapEpic = (row: any): Epic => ({
   countryRegion: row.country_region ?? undefined,
   estimatedRevenue: row.estimated_revenue != null ? Number(row.estimated_revenue) : undefined,
   competitors: row.competitors ?? undefined,
+  priority: row.priority ?? "MEDIUM",
   stage: row.stage,
   maturityScore: Number(row.maturity_score),
   owner: row.owner ?? undefined,

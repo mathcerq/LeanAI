@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PriorityBadge } from "@/components/shared/PriorityBadge";
 import { ScoreBadge } from "@/components/shared/ScoreBadge";
 import type { Epic } from "@/types/epic";
 
@@ -20,9 +21,11 @@ export const InitiativesKanban = ({ data }: { data: Epic[] }) => {
                   items.map((epic) => (
                     <Link key={epic.id} href={`/epics/${epic.id}`} className="block border border-border rounded-md p-3 hover:border-[var(--lx-gold-border)]">
                       <p className="text-sm font-medium line-clamp-2">{epic.title}</p>
-                      <div className="mt-2">
+                      <div className="flex items-center gap-1.5 mt-2 flex-wrap">
                         <ScoreBadge score={epic.maturityScore} />
+                        <PriorityBadge priority={epic.priority} />
                       </div>
+                      {epic.owner && <p className="text-xs text-textMuted mt-1.5">{epic.owner}</p>}
                     </Link>
                   ))
                 )}

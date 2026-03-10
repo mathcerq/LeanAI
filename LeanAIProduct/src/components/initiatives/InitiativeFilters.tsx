@@ -10,7 +10,7 @@ interface FilterOptions {
 }
 
 export const InitiativeFilters = ({ options }: { options: FilterOptions }) => {
-  const { search, initiativeType, market, owner, stage, aiScoreMin, approvalStatus, setField, reset } = useFiltersStore();
+  const { search, initiativeType, market, owner, stage, priority, aiScoreMin, approvalStatus, setField, reset } = useFiltersStore();
 
   return (
     <section className="section-card p-4">
@@ -47,6 +47,13 @@ export const InitiativeFilters = ({ options }: { options: FilterOptions }) => {
               {item}
             </option>
           ))}
+        </select>
+        <select className="form-input" value={priority} onChange={(e) => setField("priority", e.target.value)}>
+          <option value="">All priorities</option>
+          <option value="CRITICAL">Critical</option>
+          <option value="HIGH">High</option>
+          <option value="MEDIUM">Medium</option>
+          <option value="LOW">Low</option>
         </select>
         <input
           className="form-input"

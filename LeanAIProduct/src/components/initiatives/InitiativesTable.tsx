@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { createColumnHelper, flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
+import { PriorityBadge } from "@/components/shared/PriorityBadge";
 import { ScoreBadge } from "@/components/shared/ScoreBadge";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import type { Epic } from "@/types/epic";
@@ -24,6 +25,10 @@ const columns = [
   columnHelper.accessor("initiativeType", { header: "Type", cell: (info) => info.getValue() ?? "-" }),
   columnHelper.accessor("stage", { header: "Stage", cell: (info) => info.getValue().replaceAll("_", " ") }),
   columnHelper.accessor("owner", { header: "Owner", cell: (info) => info.getValue() ?? "-" }),
+  columnHelper.accessor("priority", {
+    header: "Priority",
+    cell: (info) => <PriorityBadge priority={info.getValue()} />,
+  }),
   columnHelper.accessor("maturityScore", {
     header: "AI Score",
     cell: (info) => <ScoreBadge score={info.getValue()} />,

@@ -21,6 +21,7 @@ export interface Epic {
   strategicObjective?: string;
   estimatedRevenue?: number;
   competitors?: string[];
+  priority?: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
   stage: EpicStage;
   maturityScore?: number;
   owner?: string;

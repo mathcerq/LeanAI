@@ -8,6 +8,7 @@ interface FiltersStoreState {
   market: string;
   owner: string;
   stage: string;
+  priority: string;
   aiScoreMin: number;
   approvalStatus: string;
   listView: "table" | "kanban";
@@ -23,6 +24,7 @@ const initialState = {
   market: "",
   owner: "",
   stage: "",
+  priority: "",
   aiScoreMin: 0,
   approvalStatus: "",
   listView: "kanban" as const,

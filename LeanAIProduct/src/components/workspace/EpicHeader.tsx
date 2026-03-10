@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { HowItWorksButton } from "@/components/shared/HowItWorksModal";
+import { PriorityBadge } from "@/components/shared/PriorityBadge";
 import { ScoreBadge } from "@/components/shared/ScoreBadge";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { useAuthStore, mapToPortalRole } from "@/stores/auth-store";
@@ -16,6 +17,7 @@ export const EpicHeader = ({ epic }: { epic: Epic }) => {
   const [assigning, setAssigning] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [showTransfer, setShowTransfer] = useState(false);
+  const [changingPriority, setChangingPriority] = useState(false);
 
   const isOwner = epic.owner && user?.name && epic.owner === user.name;
   const canClaim = !isOwner && user;
@@ -45,6 +47,30 @@ export const EpicHeader = ({ epic }: { epic: Epic }) => {
         <div className="flex items-center gap-2 flex-wrap">
           <StatusBadge status={epic.stage.replaceAll("_", " ")} />
           <ScoreBadge score={epic.maturityScore} />
+          {isAdmin ? (
+            <select
+              className="text-xs rounded border border-border bg-surface2 px-2 py-1 text-textMain cursor-pointer disabled:opacity-50"
+              value={epic.priority ?? "MEDIUM"}
+              disabled={changingPriority}
+              onChange={async (e) => {
+                setChangingPriority(true);
+                try {
+                  await portalApi.setEpicPriority(epic.id, e.target.value);
+                  queryClient.invalidateQueries({ queryKey: ["epic", epic.id] });
+                  queryClient.invalidateQueries({ queryKey: ["my-epics"] });
+                  queryClient.invalidateQueries({ queryKey: ["epics"] });
+                } catch { /* ignore */ }
+                finally { setChangingPriority(false); }
+              }}
+            >
+              <option value="CRITICAL">Critical</option>
+              <option value="HIGH">High</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="LOW">Low</option>
+            </select>
+          ) : (
+            <PriorityBadge priority={epic.priority} />
+          )}
           <span className="status-chip">
             Owner: {epic.owner ?? "Unassigned"}
             {canClaim && (

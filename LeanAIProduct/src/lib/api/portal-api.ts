@@ -285,6 +285,13 @@ export const portalApi = {
   // --- Users ---
   listUsers: () => apiFetch<{ id: string; name: string; email: string }[]>("/api/v1/users"),
 
+  // --- Priority ---
+  setEpicPriority: (epicId: string, priority: string) =>
+    apiFetch<{ message: string; priority: string }>(`/api/v1/epics/${epicId}/priority`, {
+      method: "PATCH",
+      body: JSON.stringify({ priority }),
+    }),
+
   // --- Transfer Ownership ---
   transferEpicOwner: (epicId: string, ownerName: string, ownerId?: string) =>
     apiFetch<{ message: string; owner: string }>(`/api/v1/epics/${epicId}/transfer-owner`, {

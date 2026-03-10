@@ -38,10 +38,11 @@ function AllInitiativesContent() {
       const matchesMarket = !filters.market || item.targetMarket === filters.market;
       const matchesOwner = !filters.owner || item.owner === filters.owner;
       const matchesStage = !filters.stage || item.stage === filters.stage;
+      const matchesPriority = !filters.priority || (item.priority ?? "MEDIUM") === filters.priority;
       const matchesScore = (item.maturityScore ?? 0) >= filters.aiScoreMin;
       const approvalStatus = item.stage === "INITIATIVE_BOARD" ? "APPROVED" : "PENDING";
       const matchesApproval = !filters.approvalStatus || approvalStatus === filters.approvalStatus;
-      return matchesOwnerTop && matchesSearch && matchesType && matchesMarket && matchesOwner && matchesStage && matchesScore && matchesApproval;
+      return matchesOwnerTop && matchesSearch && matchesType && matchesMarket && matchesOwner && matchesStage && matchesPriority && matchesScore && matchesApproval;
     });
   }, [epicsQuery.data, ownerFilter, filters]);
 

@@ -1080,11 +1080,31 @@ export class ConfigCrudHandlers {
     const userName = userRows[0]?.name as string | undefined;
 
     const { rows } = await this.db.query(
-      `SELECT id, title, description, stage, maturity_score, owner, created_at, updated_at
-       FROM epics WHERE created_by = $1 OR owner = $2 ORDER BY updated_at DESC`,
+      `SELECT * FROM epics WHERE created_by = $1 OR owner = $2 ORDER BY updated_at DESC`,
       [userId, userName ?? ""],
     );
-    return { status: 200, body: rows };
+    return { status: 200, body: rows.map((r: any) => ({
+      id: r.id,
+      title: r.title,
+      description: r.description,
+      marketOpportunity: r.market_opportunity ?? undefined,
+      customerProblem: r.customer_problem ?? undefined,
+      strategyAlignment: r.strategy_alignment ?? undefined,
+      initiativeType: r.initiative_type ?? undefined,
+      targetMarket: r.target_market ?? undefined,
+      customerSegment: r.customer_segment ?? undefined,
+      countryRegion: r.country_region ?? undefined,
+      estimatedRevenue: r.estimated_revenue != null ? Number(r.estimated_revenue) : undefined,
+      competitors: r.competitors ?? undefined,
+      priority: r.priority ?? "MEDIUM",
+      stage: r.stage,
+      maturityScore: Number(r.maturity_score),
+      owner: r.owner ?? undefined,
+      department: r.department ?? undefined,
+      createdBy: r.created_by,
+      createdAt: new Date(r.created_at).toISOString(),
+      updatedAt: new Date(r.updated_at).toISOString(),
+    })) };
   }
 
   async getUserPendingApprovals(userId: string): Promise<HttpResponse> {

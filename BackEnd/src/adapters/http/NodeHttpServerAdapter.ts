@@ -320,6 +320,22 @@ export const startNodeHttpServer = (
         return respond(200, { message: "owner updated", owner: ownerName });
       }
 
+      // Set epic priority
+      const epicPriorityMatch = path.match(/^\/api\/v1\/epics\/([^/]+)\/priority$/);
+      if (method === "PATCH" && epicPriorityMatch) {
+        const id = validateUuidParam(epicPriorityMatch[1]);
+        if (!id.ok) return respondValidation(id.message);
+        const jwt = extractJwt(headers);
+        if (!jwt) return respond(401, { message: "authentication required" });
+        const body = await parseJsonBody(req);
+        const priority = body.priority as string;
+        const valid = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];
+        if (!priority || !valid.includes(priority)) return respond(400, { message: `priority must be one of: ${valid.join(", ")}` });
+        await configCrud.db.query(`UPDATE epics SET priority = $1 WHERE id = $2`, [priority, id.value]);
+        logActivity("Priority changed", id.value, undefined, { priority });
+        return respond(200, { message: "priority updated", priority });
+      }
+
       // Advance epic to next stage
       const epicAdvanceMatch = path.match(/^\/api\/v1\/epics\/([^/]+)\/advance$/);
       if (method === "POST" && epicAdvanceMatch) {

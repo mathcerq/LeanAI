@@ -1,0 +1,2 @@
+ALTER TABLE epics ADD COLUMN IF NOT EXISTS priority TEXT NOT NULL DEFAULT 'MEDIUM';
+CREATE INDEX IF NOT EXISTS idx_epics_priority ON epics(priority);
