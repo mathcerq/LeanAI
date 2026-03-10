@@ -35,6 +35,10 @@ const SkillsSection = () => {
   const skillsQuery = useQuery({ queryKey: ["config-skills"], queryFn: leanAiApi.listSkills });
   const skillTypesQuery = useQuery({ queryKey: ["config-skill-types"], queryFn: leanAiApi.listSkillTypes });
 
+  // Load journey stages for mapping
+  const journeyStagesQuery = useQuery({ queryKey: ["journey-stages"], queryFn: leanAiApi.listJourneyStages, staleTime: 5 * 60 * 1000 });
+  const enabledStages = (journeyStagesQuery.data ?? []).filter((s) => s.is_enabled).sort((a, b) => a.stage_order - b.stage_order);
+
   // Load stage mappings to show which stages each skill is mapped to
   const stageMappingsQuery = useQuery<{ stage_code: string; capabilities: unknown[]; skills: { skill_id: string }[] }[]>({
     queryKey: ["stage-ai-mappings"],
@@ -51,9 +55,12 @@ const SkillsSection = () => {
   const [modalMode, setModalMode] = useState<"edit" | "create" | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState({ name: "", type: "GENERAL", description: "" });
+  const [selectedStages, setSelectedStages] = useState<string[]>([]);
+  const [savingMappings, setSavingMappings] = useState(false);
 
   const openCreate = () => {
     setForm({ name: "", type: typeOptions[0] || "GENERAL", description: "" });
+    setSelectedStages([]);
     setEditingId(null);
     setModalMode("create");
   };
@@ -61,19 +68,38 @@ const SkillsSection = () => {
   const openEdit = (skill: { id: string; name: string; type?: string; description?: string }) => {
     setEditingId(skill.id);
     setForm({ name: skill.name, type: skill.type || "", description: skill.description || "" });
+    setSelectedStages(getStagesForSkill(skill.id));
     setModalMode("edit");
   };
 
   const closeModal = () => {
     setModalMode(null);
     setEditingId(null);
+    setSelectedStages([]);
+  };
+
+  const toggleStage = (stageCode: string) => {
+    setSelectedStages((prev) =>
+      prev.includes(stageCode) ? prev.filter((s) => s !== stageCode) : [...prev, stageCode]
+    );
   };
 
   const createSkill = useMutation({
     mutationFn: leanAiApi.createSkill,
-    onSuccess: () => {
+    onSuccess: async (newSkill: { id: string }) => {
+      // Map to selected stages
+      if (selectedStages.length > 0) {
+        setSavingMappings(true);
+        await Promise.allSettled(
+          selectedStages.map((stage) =>
+            leanAiApi.addSkillToStage({ stage_code: stage, skill_id: newSkill.id, execution_mode: "AUTO" })
+          )
+        );
+        setSavingMappings(false);
+      }
       queryClient.invalidateQueries({ queryKey: ["config-skills"] });
       queryClient.invalidateQueries({ queryKey: ["config-skill-types"] });
+      queryClient.invalidateQueries({ queryKey: ["stage-ai-mappings"] });
       closeModal();
     },
   });
@@ -81,9 +107,21 @@ const SkillsSection = () => {
   const updateSkill = useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: { name?: string; type?: string; description?: string } }) =>
       leanAiApi.updateSkill(id, payload),
-    onSuccess: () => {
+    onSuccess: async () => {
+      if (editingId) {
+        setSavingMappings(true);
+        const currentStages = getStagesForSkill(editingId);
+        const toAdd = selectedStages.filter((s) => !currentStages.includes(s));
+        const toRemove = currentStages.filter((s) => !selectedStages.includes(s));
+        await Promise.allSettled([
+          ...toAdd.map((stage) => leanAiApi.addSkillToStage({ stage_code: stage, skill_id: editingId!, execution_mode: "AUTO" })),
+          ...toRemove.map((stage) => leanAiApi.removeSkillFromStage(stage, editingId!)),
+        ]);
+        setSavingMappings(false);
+      }
       queryClient.invalidateQueries({ queryKey: ["config-skills"] });
       queryClient.invalidateQueries({ queryKey: ["config-skill-types"] });
+      queryClient.invalidateQueries({ queryKey: ["stage-ai-mappings"] });
       closeModal();
     },
   });
@@ -93,6 +131,7 @@ const SkillsSection = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["config-skills"] });
       queryClient.invalidateQueries({ queryKey: ["config-skill-types"] });
+      queryClient.invalidateQueries({ queryKey: ["stage-ai-mappings"] });
     },
   });
 
@@ -120,7 +159,7 @@ const SkillsSection = () => {
     }
   };
 
-  const isSaving = createSkill.isPending || updateSkill.isPending;
+  const isSaving = createSkill.isPending || updateSkill.isPending || savingMappings;
 
   return (
     <div className="space-y-6">
@@ -217,6 +256,30 @@ const SkillsSection = () => {
                 value={form.description}
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
               />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Mapped Stages</label>
+              <p className="text-xs text-textMuted mb-2">Selecione os estágios onde esta skill será executada automaticamente.</p>
+              <div className="flex flex-wrap gap-2">
+                {enabledStages.length === 0 && <span className="text-xs text-textMuted">Nenhum estágio configurado.</span>}
+                {enabledStages.map((stage) => {
+                  const isSelected = selectedStages.includes(stage.name);
+                  return (
+                    <button
+                      key={stage.id}
+                      type="button"
+                      className={`px-3 py-1.5 rounded-md text-xs font-medium border transition ${
+                        isSelected
+                          ? "border-[var(--brand-accent,#6366f1)] bg-[var(--brand-accent,#6366f1)]/15 text-[var(--brand-accent,#6366f1)]"
+                          : "border-border text-textMuted hover:text-textMain hover:border-textDim"
+                      }`}
+                      onClick={() => toggleStage(stage.name)}
+                    >
+                      {stage.display_name || stage.name}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button className="btn btn-ghost" onClick={closeModal}>Cancel</button>
