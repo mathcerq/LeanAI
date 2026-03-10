@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AiChatInput } from "@/components/ai/AiChatInput";
 import { AiChatMessage } from "@/components/ai/AiChatMessage";
-import { AiQuickActions } from "@/components/ai/AiQuickActions";
+import { AiQuickActions, AiSpinner } from "@/components/ai/AiQuickActions";
 import { AiRecommendationCard } from "@/components/ai/AiRecommendationCard";
 import { portalApi } from "@/lib/api/portal-api";
 
@@ -76,6 +76,7 @@ export const AiAdvisorPanel = ({ epicId }: { epicId?: string }) => {
   ]);
 
   const [isProcessing, setIsProcessing] = useState(false);
+  const [runningAction, setRunningAction] = useState<string | null>(null);
   const [conversationId, setConversationId] = useState<string | undefined>();
   const chatEndRef = useRef<HTMLDivElement>(null);
 
@@ -178,57 +179,62 @@ export const AiAdvisorPanel = ({ epicId }: { epicId?: string }) => {
   };
 
   const handleQuickAction = async (action: string) => {
+    setRunningAction(action);
     setMessages((prev) => [...prev, { id: `m-${Date.now()}-user`, role: "user", content: action }]);
 
-    // Check if this is a stage artifact action ("Gerar ARTIFACT_TYPE")
-    const artifactMatch = uniqueStageArtifacts.find(
-      (a) => action === `Gerar ${a.artifact_type.replace(/_/g, " ")}`
-    );
+    try {
+      // Check if this is a stage artifact action ("Gerar ARTIFACT_TYPE")
+      const artifactMatch = uniqueStageArtifacts.find(
+        (a) => action === `Gerar ${a.artifact_type.replace(/_/g, " ")}`
+      );
 
-    if (artifactMatch && epicId) {
-      // Generate artifact using the template from the stage config
-      setMessages((prev) => [
-        ...prev,
-        { id: `m-${Date.now()}-generating`, role: "assistant", content: `Gerando "${artifactMatch.artifact_type.replace(/_/g, " ")}" com IA...` },
-      ]);
-
-      try {
-        await portalApi.generateArtifact(epicId, artifactMatch.artifact_type, artifactMatch.template);
-        queryClient.invalidateQueries({ queryKey: ["epic-artifacts", epicId] });
+      if (artifactMatch && epicId) {
+        // Generate artifact using the template from the stage config
         setMessages((prev) => [
           ...prev,
-          { id: `m-${Date.now()}-artifact`, role: "assistant", content: `Artefato "${artifactMatch.artifact_type.replace(/_/g, " ")}" gerado com sucesso! Veja na aba Documents > Artefatos do Estágio.` },
+          { id: `m-${Date.now()}-generating`, role: "assistant", content: `Gerando "${artifactMatch.artifact_type.replace(/_/g, " ")}" com IA...` },
         ]);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "Erro desconhecido";
-        setMessages((prev) => [
-          ...prev,
-          { id: `m-${Date.now()}-error`, role: "assistant", content: `Erro ao gerar artefato: ${msg}` },
-        ]);
-      }
-      return;
-    }
 
-    // Otherwise it's a capability action — handle as before
-    const cap = (capabilitiesQuery.data ?? []).find((c) => c.name === action);
-    if (cap && epicId) {
-      const isAssessment = action.toLowerCase().includes("avaliação") || action.toLowerCase().includes("assessment");
-      if (isAssessment) {
         try {
-          await portalApi.runAiAssessment(epicId);
-          assessmentQuery.refetch();
-        } catch {
-          // Continue with chat
+          await portalApi.generateArtifact(epicId, artifactMatch.artifact_type, artifactMatch.template);
+          queryClient.invalidateQueries({ queryKey: ["epic-artifacts", epicId] });
+          setMessages((prev) => [
+            ...prev,
+            { id: `m-${Date.now()}-artifact`, role: "assistant", content: `Artefato "${artifactMatch.artifact_type.replace(/_/g, " ")}" gerado com sucesso! Veja na aba Documents > Artefatos do Estágio.` },
+          ]);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "Erro desconhecido";
+          setMessages((prev) => [
+            ...prev,
+            { id: `m-${Date.now()}-error`, role: "assistant", content: `Erro ao gerar artefato: ${msg}` },
+          ]);
+        }
+        return;
+      }
+
+      // Otherwise it's a capability action — handle as before
+      const cap = (capabilitiesQuery.data ?? []).find((c) => c.name === action);
+      if (cap && epicId) {
+        const isAssessment = action.toLowerCase().includes("avaliação") || action.toLowerCase().includes("assessment");
+        if (isAssessment) {
+          try {
+            await portalApi.runAiAssessment(epicId);
+            assessmentQuery.refetch();
+          } catch {
+            // Continue with chat
+          }
         }
       }
+
+      // Send capability name + context to agent
+      const contextualPrompt = epicId
+        ? `Execute a capability "${action}" para a iniciativa selecionada. Analise os dados disponíveis e forneça insights detalhados.`
+        : `Explique como a capability "${action}" funciona e o que ela analisa.`;
+
+      await sendToAgent(contextualPrompt);
+    } finally {
+      setRunningAction(null);
     }
-
-    // Send capability name + context to agent
-    const contextualPrompt = epicId
-      ? `Execute a capability "${action}" para a iniciativa selecionada. Analise os dados disponíveis e forneça insights detalhados.`
-      : `Explique como a capability "${action}" funciona e o que ela analisa.`;
-
-    await sendToAgent(contextualPrompt);
   };
 
   const handleSend = async (message: string) => {
@@ -404,7 +410,7 @@ export const AiAdvisorPanel = ({ epicId }: { epicId?: string }) => {
             ))}
           </div>
         ) : quickActions.length > 0 ? (
-          <AiQuickActions actions={quickActions} onRun={handleQuickAction} disabled={isProcessing} />
+          <AiQuickActions actions={quickActions} onRun={handleQuickAction} disabled={isProcessing} runningAction={runningAction} />
         ) : (
           <p className="text-xs text-textMuted">Nenhum artefato configurado para o estágio {currentStage}. Configure em Admin Console &gt; Workflow &gt; Stage Artifacts.</p>
         )}
@@ -419,7 +425,7 @@ export const AiAdvisorPanel = ({ epicId }: { epicId?: string }) => {
           <div className="flex justify-start">
             <div className="rounded-xl px-4 py-3 bg-[var(--lx-gold-dim)] border border-[var(--lx-gold-border)] rounded-tl-sm">
               <div className="flex items-center gap-2 text-sm text-[var(--lx-gold)]">
-                <span className="w-2 h-2 rounded-full bg-[var(--lx-gold)] animate-pulse" />
+                <AiSpinner size={18} />
                 Analisando...
               </div>
             </div>

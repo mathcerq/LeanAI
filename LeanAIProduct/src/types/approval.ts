@@ -9,6 +9,7 @@ export interface ApprovalItem {
   owner: string;
   score?: number;
   deadline?: string;
+  priority?: string;
   status: ApprovalStatus;
 }
 

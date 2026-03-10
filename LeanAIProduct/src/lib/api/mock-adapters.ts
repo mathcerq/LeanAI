@@ -21,11 +21,12 @@ export const mockApprovalQueue = (epics: Epic[]): ApprovalItem[] =>
     id: `apr-${index + 1}`,
     epicId: epic.id,
     initiativeName: epic.title,
-    department: ["Finance", "Regulatory", "Technology", "Product Committee"][index % 4],
+    department: epic.department ?? ["Finance", "Regulatory", "Technology", "Product Committee"][index % 4],
     stage: epic.stage,
     owner: epic.owner ?? "Unassigned",
     score: epic.maturityScore ?? 60 + index * 4,
     deadline: new Date(Date.now() + (index + 1) * 24 * 60 * 60 * 1000).toISOString(),
+    priority: epic.priority ?? "MEDIUM",
     status: "PENDING",
   }));
 

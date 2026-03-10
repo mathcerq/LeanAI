@@ -1,3 +1,5 @@
+import { AiSpinner } from "@/components/ai/AiQuickActions";
+
 /** Parse text into visual instruction steps */
 function parseInstructions(text: string) {
   // Split by common patterns: numbered lists, bullet points, or sentences
@@ -69,9 +71,11 @@ export const AiRecommendationCard = ({
           disabled={executing}
           className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-medium border border-[var(--lx-gold-border)] text-[var(--lx-gold)] hover:bg-[var(--lx-gold)] hover:text-black transition disabled:opacity-40 disabled:pointer-events-none"
         >
-          <span className="w-5 h-5 rounded-full bg-[var(--lx-gold-dim)] flex items-center justify-center text-[10px] font-bold">
-            {executing ? "⏳" : "▶"}
-          </span>
+          {executing ? (
+            <AiSpinner size={18} />
+          ) : (
+            <span className="w-5 h-5 rounded-full bg-[var(--lx-gold-dim)] flex items-center justify-center text-[10px] font-bold">▶</span>
+          )}
           {executing ? "Executando..." : executeLabel ?? "Executar"}
         </button>
       )}
