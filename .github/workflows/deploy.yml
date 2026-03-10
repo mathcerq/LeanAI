@@ -36,9 +36,12 @@ jobs:
             cd /opt/leanai
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
             docker compose down --remove-orphans || true
+            docker rm -f leanai-admin-console 2>/dev/null || true
+            docker rm -f leanai-api 2>/dev/null || true
             docker compose pull
-            docker compose up -d --wait --timeout 120
+            docker compose up -d
             docker image prune -f
+            sleep 30
             echo "--- Container Status ---"
             docker compose ps -a
           EOF
