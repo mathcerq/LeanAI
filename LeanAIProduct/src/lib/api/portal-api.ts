@@ -152,16 +152,16 @@ export const portalApi = {
       method: "POST",
     }),
   getEpicArtifacts: (epicId: string) => apiFetch<{ id: string; type: string; content: Record<string, unknown>; generatedByAi: boolean; createdAt: string }[]>(`/api/v1/epics/${epicId}/artifacts`),
-  generateArtifact: (epicId: string, artifactType: string) =>
+  generateArtifact: (epicId: string, artifactType: string, template?: string) =>
     apiFetch<{ id: string; type: string; markdown: string; generated: boolean }>(`/api/v1/epics/${epicId}/artifacts/generate`, {
       method: "POST",
-      body: JSON.stringify({ artifact_type: artifactType }),
+      body: JSON.stringify({ artifact_type: artifactType, ...(template ? { template } : {}) }),
     }),
   getArtifactContent: (epicId: string, artifactId: string) =>
     apiFetch<{ id: string; type: string; markdown: string | null; content: Record<string, unknown>; generatedByAi: boolean; createdAt: string }>(`/api/v1/epics/${epicId}/artifacts/${artifactId}`),
   assignEpicOwner: (epicId: string, owner?: string) =>
     apiFetch<{ message: string; owner: string }>(`/api/v1/epics/${epicId}/owner`, { method: "PATCH", body: JSON.stringify({ owner }) }),
-  listWorkflowStageArtifacts: () => apiFetch<{ id: string; stage: string; artifact_type: string; required: boolean; description: string }[]>("/api/v1/config/workflow-stage-artifacts"),
+  listWorkflowStageArtifacts: () => apiFetch<{ id: string; stage: string; artifact_type: string; required: boolean; description: string; template?: string }[]>("/api/v1/config/workflow-stage-artifacts"),
   uploadEpicAttachments: async (epicId: string, files: File[], meta?: { doc_type?: string; description?: string }): Promise<{ attachments: EpicAttachment[] }> => {
     const formData = new FormData();
     files.forEach((f) => formData.append("files", f));

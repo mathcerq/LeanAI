@@ -403,6 +403,7 @@ export const startNodeHttpServer = (
         const body = await parseJsonBody(req);
         const artifactType = body?.artifact_type as string;
         if (!artifactType) return respond(422, { message: "artifact_type is required" });
+        const templateFromBody = body?.template as string | undefined;
 
         // Load epic data
         const { rows: epicRows } = await configCrud.db.query(`SELECT * FROM epics WHERE id = $1`, [id.value]);
@@ -441,60 +442,35 @@ Estágio atual: ${epic.stage}`;
           ? `\n\nInsights da análise de IA:\n${insightRows.map((i: Record<string, unknown>) => `- [${i.insight_type}] ${i.title}: ${i.content}`).join("\n")}`
           : "";
 
-        // Prompts per artifact type
-        const prompts: Record<string, string> = {
-          BUSINESS_CASE: `Gere um Business Case completo e profissional em português (pt-BR) para a seguinte iniciativa. O documento deve incluir:
-1. Resumo Executivo
-2. Problema/Oportunidade
-3. Solução Proposta
-4. Análise de Mercado
-5. Modelo de Receita e Projeções Financeiras
-6. Análise de Riscos
-7. Cronograma de Implementação
-8. KPIs e Métricas de Sucesso
-9. Recomendação Final
+        // Resolve prompt: 1) from request body, 2) from workflow_stage_artifacts template, 3) hardcoded fallback
+        let prompt: string | undefined = templateFromBody;
 
-Use dados concretos quando disponíveis. Formate em Markdown.`,
-          RISK_ASSESSMENT: `Gere uma Avaliação de Riscos completa em português (pt-BR) para a seguinte iniciativa. O documento deve incluir:
-1. Resumo dos Riscos Identificados
-2. Riscos Regulatórios (LGPD, ANATEL, setoriais)
-3. Riscos Técnicos
-4. Riscos de Mercado e Competitivos
-5. Riscos Financeiros
-6. Riscos Operacionais
-7. Matriz de Probabilidade x Impacto
-8. Plano de Mitigação para cada risco
-9. Classificação Geral de Risco
+        if (!prompt) {
+          // Try to load template from workflow_stage_artifacts config
+          const { rows: tplRows } = await configCrud.db.query(
+            `SELECT template FROM workflow_stage_artifacts WHERE artifact_type = $1 AND template IS NOT NULL AND template != '' LIMIT 1`,
+            [artifactType],
+          );
+          if (tplRows.length > 0 && tplRows[0].template) {
+            prompt = tplRows[0].template;
+          }
+        }
 
-Use dados concretos quando disponíveis. Formate em Markdown.`,
-          FINANCIAL_MODEL: `Gere um Modelo Financeiro em português (pt-BR) para a seguinte iniciativa. O documento deve incluir:
-1. Premissas do Modelo
-2. Projeção de Receitas (3-5 anos)
-3. Estrutura de Custos (CAPEX e OPEX)
-4. Análise de Break-even
-5. ROI e Payback Period
-6. Fluxo de Caixa Projetado
-7. Análise de Sensibilidade
-8. Cenários (Otimista, Base, Pessimista)
-9. Recomendação de Investimento
+        if (!prompt) {
+          // Hardcoded fallback prompts
+          const fallbackPrompts: Record<string, string> = {
+            BUSINESS_CASE: `Gere um Business Case completo e profissional em português (pt-BR). Inclua: Resumo Executivo, Problema/Oportunidade, Solução Proposta, Análise de Mercado, Modelo de Receita, Análise de Riscos, Cronograma, KPIs, Recomendação Final. Formate em Markdown.`,
+            RISK_ASSESSMENT: `Gere uma Avaliação de Riscos completa em português (pt-BR). Inclua: Riscos Regulatórios, Técnicos, de Mercado, Financeiros, Operacionais, Matriz de Probabilidade x Impacto, Plano de Mitigação. Formate em Markdown.`,
+            FINANCIAL_MODEL: `Gere um Modelo Financeiro em português (pt-BR). Inclua: Premissas, Projeção de Receitas (3-5 anos), Custos (CAPEX/OPEX), Break-even, ROI, Fluxo de Caixa, Cenários. Formate em Markdown.`,
+            MARKET_ANALYSIS: `Gere uma Análise de Mercado em português (pt-BR). Inclua: Tamanho (TAM/SAM/SOM), Tendências, Análise Competitiva, Segmentação, Proposta de Valor, Go-to-Market. Formate em Markdown.`,
+          };
+          prompt = fallbackPrompts[artifactType];
+        }
 
-Use dados concretos quando disponíveis. Apresente tabelas em Markdown.`,
-          MARKET_ANALYSIS: `Gere uma Análise de Mercado completa em português (pt-BR) para a seguinte iniciativa. O documento deve incluir:
-1. Visão Geral do Mercado
-2. Tamanho do Mercado (TAM, SAM, SOM)
-3. Tendências e Drivers
-4. Análise Competitiva
-5. Segmentação de Clientes
-6. Proposta de Valor Diferenciada
-7. Barreiras de Entrada
-8. Canais de Distribuição
-9. Estratégia de Go-to-Market
-
-Use dados concretos quando disponíveis. Formate em Markdown.`,
-        };
-
-        const prompt = prompts[artifactType];
-        if (!prompt) return respond(422, { message: `Unknown artifact type: ${artifactType}` });
+        if (!prompt) {
+          // Generic fallback for any artifact type
+          prompt = `Gere um documento profissional do tipo "${artifactType.replace(/_/g, " ")}" em português (pt-BR) para a seguinte iniciativa. Formate em Markdown.`;
+        }
 
         try {
           const llmResponse = await fetch(`${baseUrl}/chat/completions`, {

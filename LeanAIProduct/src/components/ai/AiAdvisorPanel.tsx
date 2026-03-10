@@ -49,8 +49,29 @@ export const AiAdvisorPanel = ({ epicId }: { epicId?: string }) => {
     staleTime: 5 * 60 * 1000,
   });
 
-  // Build quick actions from DB capabilities
-  const quickActions = (capabilitiesQuery.data ?? []).map((cap) => cap.name);
+  // Load stage artifact configs (with templates)
+  const stageArtifactsQuery = useQuery({
+    queryKey: ["workflow-stage-artifacts"],
+    queryFn: portalApi.listWorkflowStageArtifacts,
+    staleTime: 10 * 60 * 1000,
+  });
+
+  // Build quick actions: stage artifacts for current stage + DB capabilities
+  const currentStage = epicQuery.data?.stage ?? "IDEA";
+  const stageArtifacts = (stageArtifactsQuery.data ?? []).filter((a) => a.stage === currentStage);
+
+  // Deduplicate stage artifacts by type
+  const seenTypes = new Set<string>();
+  const uniqueStageArtifacts = stageArtifacts.filter((a) => {
+    if (seenTypes.has(a.artifact_type)) return false;
+    seenTypes.add(a.artifact_type);
+    return true;
+  });
+
+  // Quick actions: artifact names from current stage + capabilities
+  const artifactActions = uniqueStageArtifacts.map((a) => `Gerar ${a.artifact_type.replace(/_/g, " ")}`);
+  const capabilityActions = (capabilitiesQuery.data ?? []).map((cap) => cap.name);
+  const quickActions = [...artifactActions, ...capabilityActions];
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     { id: "m1", role: "assistant", content: "Olá! Sou seu AI Product Advisor. Selecione uma ação rápida abaixo ou me pergunte qualquer coisa sobre esta iniciativa." },
@@ -158,19 +179,39 @@ export const AiAdvisorPanel = ({ epicId }: { epicId?: string }) => {
     return assessment.summary || "Análise concluída. Verifique os detalhes nas descobertas.";
   };
 
-  // Map capability names to artifact types
-  const CAPABILITY_ARTIFACT_MAP: Record<string, string> = {
-    "epic assessment": "RISK_ASSESSMENT",
-    "avaliação de epic telecom": "RISK_ASSESSMENT",
-    "business case generation": "BUSINESS_CASE",
-    "geração de business case": "FINANCIAL_MODEL",
-    "análise de concorrência": "MARKET_ANALYSIS",
-  };
-
   const handleQuickAction = async (action: string) => {
     setMessages((prev) => [...prev, { id: `m-${Date.now()}-user`, role: "user", content: action }]);
 
-    // If the capability is assessment-related, trigger assessment first
+    // Check if this is a stage artifact action ("Gerar ARTIFACT_TYPE")
+    const artifactMatch = uniqueStageArtifacts.find(
+      (a) => action === `Gerar ${a.artifact_type.replace(/_/g, " ")}`
+    );
+
+    if (artifactMatch && epicId) {
+      // Generate artifact using the template from the stage config
+      setMessages((prev) => [
+        ...prev,
+        { id: `m-${Date.now()}-generating`, role: "assistant", content: `Gerando "${artifactMatch.artifact_type.replace(/_/g, " ")}" com IA...` },
+      ]);
+
+      try {
+        await portalApi.generateArtifact(epicId, artifactMatch.artifact_type, artifactMatch.template);
+        queryClient.invalidateQueries({ queryKey: ["epic-artifacts", epicId] });
+        setMessages((prev) => [
+          ...prev,
+          { id: `m-${Date.now()}-artifact`, role: "assistant", content: `Artefato "${artifactMatch.artifact_type.replace(/_/g, " ")}" gerado com sucesso! Veja na aba Documents > Artefatos do Estágio.` },
+        ]);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Erro desconhecido";
+        setMessages((prev) => [
+          ...prev,
+          { id: `m-${Date.now()}-error`, role: "assistant", content: `Erro ao gerar artefato: ${msg}` },
+        ]);
+      }
+      return;
+    }
+
+    // Otherwise it's a capability action — handle as before
     const cap = (capabilitiesQuery.data ?? []).find((c) => c.name === action);
     if (cap && epicId) {
       const isAssessment = action.toLowerCase().includes("avaliação") || action.toLowerCase().includes("assessment");
@@ -182,22 +223,6 @@ export const AiAdvisorPanel = ({ epicId }: { epicId?: string }) => {
           // Continue with chat
         }
       }
-    }
-
-    // Generate artifact in parallel if capability maps to an artifact type
-    const artifactType = CAPABILITY_ARTIFACT_MAP[action.toLowerCase()];
-    if (artifactType && epicId) {
-      portalApi.generateArtifact(epicId, artifactType)
-        .then(() => {
-          queryClient.invalidateQueries({ queryKey: ["epic-artifacts", epicId] });
-          setMessages((prev) => [
-            ...prev,
-            { id: `m-${Date.now()}-artifact`, role: "assistant", content: `Artefato "${artifactType.replace(/_/g, " ")}" gerado com sucesso. Veja na aba Documents.` },
-          ]);
-        })
-        .catch(() => {
-          // Non-blocking — artifact generation failure shouldn't break chat
-        });
     }
 
     // Send capability name + context to agent
@@ -302,18 +327,19 @@ export const AiAdvisorPanel = ({ epicId }: { epicId?: string }) => {
     const currentStage = epic.stage ?? "IDEA";
 
     try {
-      // Map stages to artifact types that should be generated
-      const STAGE_ARTIFACTS: Record<string, string[]> = {
-        STRUCTURE: ["MARKET_ANALYSIS"],
-        AI_ANALYSIS: ["BUSINESS_CASE", "FINANCIAL_MODEL", "RISK_ASSESSMENT"],
-        BUSINESS_CASE: ["BUSINESS_CASE", "FINANCIAL_MODEL"],
-        GOVERNANCE: ["RISK_ASSESSMENT"],
-      };
+      // Use dynamic stage artifacts from DB config (with templates)
+      const stageArtifactConfigs = (stageArtifactsQuery.data ?? []).filter((a) => a.stage === currentStage);
+      // Deduplicate
+      const seenExec = new Set<string>();
+      const artifactsToGenerate = stageArtifactConfigs.filter((a) => {
+        if (seenExec.has(a.artifact_type)) return false;
+        seenExec.add(a.artifact_type);
+        return true;
+      });
 
-      // Generate artifacts for the current stage
-      const artifactsToGenerate = STAGE_ARTIFACTS[currentStage] ?? [];
+      // Generate artifacts for the current stage using their templates
       const artifactResults = await Promise.allSettled(
-        artifactsToGenerate.map((type) => portalApi.generateArtifact(epicId, type)),
+        artifactsToGenerate.map((a) => portalApi.generateArtifact(epicId, a.artifact_type, a.template)),
       );
       const generatedCount = artifactResults.filter((r) => r.status === "fulfilled").length;
 

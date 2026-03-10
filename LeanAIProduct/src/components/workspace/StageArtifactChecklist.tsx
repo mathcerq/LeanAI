@@ -26,7 +26,8 @@ export const StageArtifactChecklist = ({ epicId, currentStage }: StageArtifactCh
   });
 
   const generateMutation = useMutation({
-    mutationFn: (artifactType: string) => portalApi.generateArtifact(epicId, artifactType),
+    mutationFn: ({ artifactType, template }: { artifactType: string; template?: string }) =>
+      portalApi.generateArtifact(epicId, artifactType, template),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["epic-artifacts", epicId] });
     },
@@ -85,7 +86,7 @@ export const StageArtifactChecklist = ({ epicId, currentStage }: StageArtifactCh
             const existing = existingMap.get(req.artifact_type);
             const done = !!existing;
             const hasContent = done && !!(existing.content as Record<string, unknown>)?.markdown;
-            const isGenerating = generateMutation.isPending && generateMutation.variables === req.artifact_type;
+            const isGenerating = generateMutation.isPending && generateMutation.variables?.artifactType === req.artifact_type;
 
             return (
               <div key={req.id} className="flex items-start gap-2.5">
@@ -125,7 +126,7 @@ export const StageArtifactChecklist = ({ epicId, currentStage }: StageArtifactCh
                   <button
                     className="text-[10px] text-[var(--lx-gold)] hover:underline disabled:opacity-40"
                     disabled={isGenerating}
-                    onClick={() => generateMutation.mutate(req.artifact_type)}
+                    onClick={() => generateMutation.mutate({ artifactType: req.artifact_type, template: req.template })}
                   >
                     {isGenerating ? "Gerando..." : done ? "Regerar" : "Gerar com IA"}
                   </button>
