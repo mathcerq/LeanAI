@@ -37,15 +37,21 @@ export const WorkflowRuntimePanel = ({ path }: { path: string }) => {
     "IDEA", "STRUCTURE", "AI_ANALYSIS", "BUSINESS_CASE", "GOVERNANCE", "DECISION", "INITIATIVE_BOARD",
   ];
 
+  // Map code → display name for dropdowns
+  const stageDisplayMap: Record<string, string> = {};
+  (stagesQuery.data ?? []).forEach((s) => { stageDisplayMap[s.name] = s.display_name || s.name.replaceAll("_", " "); });
+  // Fallback for when stages aren't loaded yet
+  stageNames.forEach((n) => { if (!stageDisplayMap[n]) stageDisplayMap[n] = n.replaceAll("_", " "); });
+
   if ((path as WorkflowPath) === "/workflow/stages") {
     return <StageEditor stages={stagesQuery} transitions={transitionsQuery} artifacts={artifactsQuery} />;
   }
 
   if ((path as WorkflowPath) === "/workflow/transitions") {
-    return <TransitionEditor stageNames={stageNames} transitionsQuery={transitionsQuery} />;
+    return <TransitionEditor stageNames={stageNames} transitionsQuery={transitionsQuery} stageDisplayMap={stageDisplayMap} />;
   }
 
-  return <ArtifactEditor stageNames={stageNames} artifactsQuery={artifactsQuery} />;
+  return <ArtifactEditor stageNames={stageNames} artifactsQuery={artifactsQuery} stageDisplayMap={stageDisplayMap} />;
 };
 
 // ── Stage Editor (Full CRUD) ──
@@ -104,11 +110,10 @@ function StageEditor({
     if (direction === "up" && idx <= 0) return;
     if (direction === "down" && idx >= sorted.length - 1) return;
     const swapIdx = direction === "up" ? idx - 1 : idx + 1;
-    const order = sorted.map((s, i) => {
-      if (i === idx) return { id: s.id, stage_order: sorted[swapIdx].stage_order };
-      if (i === swapIdx) return { id: s.id, stage_order: sorted[idx].stage_order };
-      return { id: s.id, stage_order: s.stage_order };
-    });
+    // Swap positions in array then renumber sequentially from 1
+    const reordered = [...sorted];
+    [reordered[idx], reordered[swapIdx]] = [reordered[swapIdx], reordered[idx]];
+    const order = reordered.map((s, i) => ({ id: s.id, stage_order: i + 1 }));
     reorderMutation.mutate(order);
   };
 
@@ -154,7 +159,7 @@ function StageEditor({
                     className="w-8 h-8 rounded-md flex items-center justify-center text-xs font-bold text-white"
                     style={{ background: stage.color }}
                   >
-                    {stage.stage_order}
+                    {idx + 1}
                   </div>
                   <button
                     className="text-xs text-textMuted hover:text-textMain disabled:opacity-30"
@@ -326,31 +331,22 @@ function StageEditor({
 function TransitionEditor({
   stageNames,
   transitionsQuery,
+  stageDisplayMap = {},
 }: {
   stageNames: string[];
   transitionsQuery: ReturnType<typeof useQuery<WorkflowTransitionRow[]>>;
+  stageDisplayMap?: Record<string, string>;
 }) {
   const queryClient = useQueryClient();
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState<{ from_stage: string; to_stage: string; condition: string }>({
-    from_stage: "",
-    to_stage: "",
-    condition: "",
-  });
+  const [modal, setModal] = useState<{ mode: "create" | "edit"; id?: string } | null>(null);
+  const [form, setForm] = useState({ from_stage: stageNames[0] ?? "IDEA", to_stage: stageNames[1] ?? "STRUCTURE", condition: "" });
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [showCreate, setShowCreate] = useState(false);
-  const [createForm, setCreateForm] = useState({
-    from_stage: stageNames[0] ?? "IDEA",
-    to_stage: stageNames[1] ?? "STRUCTURE",
-    condition: "",
-  });
 
   const createMutation = useMutation({
     mutationFn: leanAiApi.createWorkflowTransition,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["workflow-transitions"] });
-      setShowCreate(false);
-      setCreateForm({ from_stage: stageNames[0] ?? "IDEA", to_stage: stageNames[1] ?? "STRUCTURE", condition: "" });
+      setModal(null);
     },
   });
 
@@ -359,7 +355,7 @@ function TransitionEditor({
       leanAiApi.updateWorkflowTransition(id, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["workflow-transitions"] });
-      setEditingId(null);
+      setModal(null);
     },
   });
 
@@ -371,11 +367,18 @@ function TransitionEditor({
     },
   });
 
-  const startEdit = (row: WorkflowTransitionRow) => {
-    setEditingId(row.id);
-    setEditForm({ from_stage: row.from_stage, to_stage: row.to_stage, condition: row.condition ?? "" });
+  const openCreate = () => {
+    setForm({ from_stage: stageNames[0] ?? "IDEA", to_stage: stageNames[1] ?? "STRUCTURE", condition: "" });
+    setModal({ mode: "create" });
+  };
+
+  const openEdit = (row: WorkflowTransitionRow) => {
+    setForm({ from_stage: row.from_stage, to_stage: row.to_stage, condition: row.condition ?? "" });
+    setModal({ mode: "edit", id: row.id });
     setConfirmDeleteId(null);
   };
+
+  const saveMutation = modal?.mode === "edit" ? updateMutation : createMutation;
 
   return (
     <div className="space-y-6">
@@ -397,84 +400,35 @@ function TransitionEditor({
               <tbody>
                 {transitionsQuery.data.map((rule) => (
                   <tr key={rule.id}>
-                    {editingId === rule.id ? (
-                      <>
-                        <td>
-                          <select
-                            className="form-input"
-                            value={editForm.from_stage}
-                            onChange={(e) => setEditForm({ ...editForm, from_stage: e.target.value })}
+                    <td>{stageDisplayMap[rule.from_stage] ?? rule.from_stage}</td>
+                    <td>{stageDisplayMap[rule.to_stage] ?? rule.to_stage}</td>
+                    <td>{rule.condition || "-"}</td>
+                    <td>{rule.auto ? "YES" : "NO"}</td>
+                    <td>
+                      {confirmDeleteId === rule.id ? (
+                        <div className="flex items-center gap-1">
+                          <span className="text-xs text-red-400">Delete?</span>
+                          <button
+                            className="btn btn-danger btn-sm"
+                            disabled={deleteMutation.isPending}
+                            onClick={() => deleteMutation.mutate(rule.id)}
                           >
-                            {stageNames.map((s) => (
-                              <option key={s} value={s}>{s}</option>
-                            ))}
-                          </select>
-                        </td>
-                        <td>
-                          <select
-                            className="form-input"
-                            value={editForm.to_stage}
-                            onChange={(e) => setEditForm({ ...editForm, to_stage: e.target.value })}
+                            {deleteMutation.isPending ? "..." : "Yes"}
+                          </button>
+                          <button className="btn btn-ghost btn-sm" onClick={() => setConfirmDeleteId(null)}>No</button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1">
+                          <button className="btn btn-ghost btn-sm" onClick={() => openEdit(rule)}>Edit</button>
+                          <button
+                            className="btn btn-danger btn-sm"
+                            onClick={() => setConfirmDeleteId(rule.id)}
                           >
-                            {stageNames.map((s) => (
-                              <option key={s} value={s}>{s}</option>
-                            ))}
-                          </select>
-                        </td>
-                        <td>
-                          <input
-                            className="form-input"
-                            value={editForm.condition}
-                            onChange={(e) => setEditForm({ ...editForm, condition: e.target.value })}
-                          />
-                        </td>
-                        <td>{rule.auto ? "YES" : "NO"}</td>
-                        <td>
-                          <div className="flex items-center gap-1">
-                            <button
-                              className="btn btn-primary btn-sm"
-                              disabled={updateMutation.isPending}
-                              onClick={() => updateMutation.mutate({ id: rule.id, ...editForm })}
-                            >
-                              {updateMutation.isPending ? "..." : "Save"}
-                            </button>
-                            <button className="btn btn-ghost btn-sm" onClick={() => setEditingId(null)}>Cancel</button>
-                          </div>
-                        </td>
-                      </>
-                    ) : (
-                      <>
-                        <td>{rule.from_stage}</td>
-                        <td>{rule.to_stage}</td>
-                        <td>{rule.condition || "-"}</td>
-                        <td>{rule.auto ? "YES" : "NO"}</td>
-                        <td>
-                          {confirmDeleteId === rule.id ? (
-                            <div className="flex items-center gap-1">
-                              <span className="text-xs text-red-400">Delete?</span>
-                              <button
-                                className="btn btn-danger btn-sm"
-                                disabled={deleteMutation.isPending}
-                                onClick={() => deleteMutation.mutate(rule.id)}
-                              >
-                                {deleteMutation.isPending ? "..." : "Yes"}
-                              </button>
-                              <button className="btn btn-ghost btn-sm" onClick={() => setConfirmDeleteId(null)}>No</button>
-                            </div>
-                          ) : (
-                            <div className="flex items-center gap-1">
-                              <button className="btn btn-ghost btn-sm" onClick={() => startEdit(rule)}>Edit</button>
-                              <button
-                                className="btn btn-danger btn-sm"
-                                onClick={() => { setConfirmDeleteId(rule.id); setEditingId(null); }}
-                              >
-                                Del
-                              </button>
-                            </div>
-                          )}
-                        </td>
-                      </>
-                    )}
+                            Del
+                          </button>
+                        </div>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -484,53 +438,77 @@ function TransitionEditor({
         {transitionsQuery.data && transitionsQuery.data.length === 0 && (
           <p className="text-sm text-textMuted">No transitions configured yet.</p>
         )}
+        <button className="btn btn-primary mt-3" onClick={openCreate}>+ Add New Transition</button>
       </RuntimeCard>
 
-      <RuntimeCard title="Add Transition Rule">
-        {createMutation.isError && <RuntimeError message={(createMutation.error as Error).message} />}
-        {showCreate ? (
-          <div className="space-y-3">
-            <div className="grid gap-3 lg:grid-cols-[1fr_1fr_2fr]">
-              <select
-                className="form-input"
-                value={createForm.from_stage}
-                onChange={(e) => setCreateForm({ ...createForm, from_stage: e.target.value })}
-              >
-                {stageNames.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-              <select
-                className="form-input"
-                value={createForm.to_stage}
-                onChange={(e) => setCreateForm({ ...createForm, to_stage: e.target.value })}
-              >
-                {stageNames.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-              <input
-                className="form-input"
-                placeholder="Condition (e.g. score >= 80)"
-                value={createForm.condition}
-                onChange={(e) => setCreateForm({ ...createForm, condition: e.target.value })}
-              />
+      {/* Transition Edit/Create Modal */}
+      {modal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={() => setModal(null)}>
+          <div
+            className="border border-border rounded-lg shadow-xl w-full max-w-lg mx-4 flex flex-col"
+            style={{ backgroundColor: "var(--dk-surface, #18181B)" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between p-4 border-b border-border">
+              <h3 className="font-semibold text-lg">{modal.mode === "edit" ? "Edit Transition" : "New Transition"}</h3>
+              <button className="text-textMuted hover:text-textMain text-lg" onClick={() => setModal(null)}>✕</button>
             </div>
-            <div className="flex gap-2">
+            <div className="p-4 space-y-4">
+              <div>
+                <label className="text-xs text-textMuted block mb-1">From Stage</label>
+                <select
+                  className="form-input w-full"
+                  value={form.from_stage}
+                  onChange={(e) => setForm({ ...form, from_stage: e.target.value })}
+                >
+                  {stageNames.map((s) => (
+                    <option key={s} value={s}>{stageDisplayMap[s] ?? s}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-textMuted block mb-1">To Stage</label>
+                <select
+                  className="form-input w-full"
+                  value={form.to_stage}
+                  onChange={(e) => setForm({ ...form, to_stage: e.target.value })}
+                >
+                  {stageNames.map((s) => (
+                    <option key={s} value={s}>{stageDisplayMap[s] ?? s}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-textMuted block mb-1">Condition</label>
+                <input
+                  className="form-input w-full"
+                  placeholder="e.g. score >= 80"
+                  value={form.condition}
+                  onChange={(e) => setForm({ ...form, condition: e.target.value })}
+                  autoFocus
+                />
+              </div>
+              {saveMutation.isError && <p className="text-xs text-red-400">{(saveMutation.error as Error).message}</p>}
+            </div>
+            <div className="flex items-center justify-end gap-2 p-4 border-t border-border">
+              <button className="btn btn-ghost" onClick={() => setModal(null)}>Cancel</button>
               <button
                 className="btn btn-primary"
-                disabled={createMutation.isPending || !createForm.condition.trim()}
-                onClick={() => createMutation.mutate(createForm)}
+                disabled={saveMutation.isPending}
+                onClick={() => {
+                  if (modal.mode === "edit" && modal.id) {
+                    updateMutation.mutate({ id: modal.id, ...form });
+                  } else {
+                    createMutation.mutate(form);
+                  }
+                }}
               >
-                {createMutation.isPending ? "Creating..." : "Create Transition"}
+                {saveMutation.isPending ? "Saving..." : modal.mode === "edit" ? "Save Changes" : "Create Transition"}
               </button>
-              <button className="btn btn-ghost" onClick={() => setShowCreate(false)}>Cancel</button>
             </div>
           </div>
-        ) : (
-          <button className="btn btn-primary" onClick={() => setShowCreate(true)}>+ Add New Transition</button>
-        )}
-      </RuntimeCard>
+        </div>
+      )}
     </div>
   );
 }
@@ -540,6 +518,7 @@ function TransitionEditor({
 function ArtifactFormModal({
   title,
   stageNames,
+  stageDisplayMap = {},
   form,
   setForm,
   onSubmit,
@@ -551,6 +530,7 @@ function ArtifactFormModal({
 }: {
   title: string;
   stageNames: string[];
+  stageDisplayMap?: Record<string, string>;
   form: { stage: string; artifact_type: string; required: boolean; description: string; template: string };
   setForm: (f: { stage: string; artifact_type: string; required: boolean; description: string; template: string }) => void;
   onSubmit: () => void;
@@ -582,7 +562,7 @@ function ArtifactFormModal({
               disabled={disableStage}
             >
               {stageNames.map((s) => (
-                <option key={s} value={s}>{s}</option>
+                <option key={s} value={s}>{stageDisplayMap[s] ?? s}</option>
               ))}
             </select>
           </div>
@@ -652,9 +632,11 @@ function ArtifactFormModal({
 function ArtifactEditor({
   stageNames,
   artifactsQuery,
+  stageDisplayMap = {},
 }: {
   stageNames: string[];
   artifactsQuery: ReturnType<typeof useQuery<WorkflowStageArtifactRow[]>>;
+  stageDisplayMap?: Record<string, string>;
 }) {
   const queryClient = useQueryClient();
   const [modal, setModal] = useState<{ mode: "create" | "edit"; id?: string } | null>(null);
@@ -739,8 +721,8 @@ function ArtifactEditor({
               <tbody>
                 {artifactsQuery.data.map((item) => (
                   <tr key={item.id}>
-                    <td>{item.stage}</td>
-                    <td>{item.artifact_type}</td>
+                    <td>{stageDisplayMap[item.stage] ?? item.stage}</td>
+                    <td>{item.artifact_type.replaceAll("_", " ")}</td>
                     <td>
                       <span className={`badge ${item.required ? "badge-green" : "badge-gray"}`}>
                         {item.required ? "YES" : "NO"}
@@ -792,6 +774,7 @@ function ArtifactEditor({
         <ArtifactFormModal
           title={modal.mode === "edit" ? "Edit Artifact" : "New Artifact"}
           stageNames={stageNames}
+          stageDisplayMap={stageDisplayMap}
           form={form}
           setForm={setForm}
           disableStage={modal.mode === "edit"}
