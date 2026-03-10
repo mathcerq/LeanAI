@@ -54,6 +54,113 @@ export const WorkflowRuntimePanel = ({ path }: { path: string }) => {
   return <ArtifactEditor stageNames={stageNames} artifactsQuery={artifactsQuery} stageDisplayMap={stageDisplayMap} />;
 };
 
+// ── Stage Form Modal ──
+
+function StageFormModal({
+  title,
+  form,
+  setForm,
+  onSubmit,
+  onClose,
+  isPending,
+  submitLabel,
+  error,
+}: {
+  title: string;
+  form: { name: string; display_name: string; description: string; color: string; kb_query: string };
+  setForm: (f: { name: string; display_name: string; description: string; color: string; kb_query: string }) => void;
+  onSubmit: () => void;
+  onClose: () => void;
+  isPending: boolean;
+  submitLabel: string;
+  error?: string | null;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={onClose}>
+      <div
+        className="border border-border rounded-lg shadow-xl w-full max-w-lg mx-4 flex flex-col max-h-[90vh]"
+        style={{ backgroundColor: "var(--dk-surface, #18181B)" }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between p-4 border-b border-border flex-shrink-0">
+          <h3 className="font-semibold text-lg">{title}</h3>
+          <button className="text-textMuted hover:text-textMain text-lg" onClick={onClose}>&#10005;</button>
+        </div>
+
+        <div className="p-4 space-y-4 overflow-y-auto">
+          <div>
+            <label className="text-xs text-textMuted block mb-1">Stage Code</label>
+            <input
+              className="form-input w-full font-mono"
+              placeholder="e.g. PILOT"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value.toUpperCase().replace(/\s+/g, "_") })}
+            />
+            <p className="text-[10px] text-textMuted mt-0.5">Internal identifier used in the system. Use UPPER_SNAKE_CASE.</p>
+          </div>
+
+          <div className="grid grid-cols-[1fr_auto] gap-3">
+            <div>
+              <label className="text-xs text-textMuted block mb-1">Display Name</label>
+              <input
+                className="form-input w-full"
+                placeholder="e.g. Pilot"
+                value={form.display_name}
+                onChange={(e) => setForm({ ...form, display_name: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="text-xs text-textMuted block mb-1">Color</label>
+              <div className="flex items-center gap-2 mt-0.5">
+                <input
+                  type="color"
+                  value={form.color}
+                  onChange={(e) => setForm({ ...form, color: e.target.value })}
+                  className="w-8 h-8 rounded cursor-pointer border border-border bg-transparent"
+                />
+                <span className="text-xs text-textMuted font-mono">{form.color}</span>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs text-textMuted block mb-1">Description</label>
+            <input
+              className="form-input w-full"
+              placeholder="Stage description..."
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+            />
+          </div>
+
+          <div>
+            <label className="text-xs text-textMuted block mb-1">KB Query (palavras-chave para busca na Knowledge Base neste estagio)</label>
+            <input
+              className="form-input w-full"
+              placeholder="e.g. governance compliance regulatory approval policy"
+              value={form.kb_query}
+              onChange={(e) => setForm({ ...form, kb_query: e.target.value })}
+            />
+          </div>
+
+          {error && <p className="text-xs text-red-400">{error}</p>}
+        </div>
+
+        <div className="flex items-center justify-end gap-2 p-4 border-t border-border flex-shrink-0">
+          <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
+          <button
+            className="btn btn-primary"
+            disabled={isPending || !form.name.trim() || !form.display_name.trim()}
+            onClick={onSubmit}
+          >
+            {isPending ? "Saving..." : submitLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── Stage Editor (Full CRUD) ──
 
 function StageEditor({
@@ -66,18 +173,15 @@ function StageEditor({
   artifacts: ReturnType<typeof useQuery<any[]>>;
 }) {
   const queryClient = useQueryClient();
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editForm, setEditForm] = useState<Partial<JourneyStageRow>>({});
+  const [modal, setModal] = useState<{ mode: "create" | "edit"; id?: string } | null>(null);
+  const [form, setForm] = useState({ name: "", display_name: "", description: "", color: "#71717A", kb_query: "" });
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [showCreate, setShowCreate] = useState(false);
-  const [createForm, setCreateForm] = useState({ name: "", display_name: "", description: "", color: "#71717A" });
 
   const createMutation = useMutation({
     mutationFn: leanAiApi.createJourneyStage,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["journey-stages"] });
-      setShowCreate(false);
-      setCreateForm({ name: "", display_name: "", description: "", color: "#71717A" });
+      setModal(null);
     },
   });
 
@@ -86,8 +190,14 @@ function StageEditor({
       leanAiApi.updateJourneyStage(id, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["journey-stages"] });
-      setEditingId(null);
+      setModal(null);
     },
+  });
+
+  const toggleMutation = useMutation({
+    mutationFn: ({ id, is_enabled }: { id: string; is_enabled: boolean }) =>
+      leanAiApi.updateJourneyStage(id, { is_enabled }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["journey-stages"] }),
   });
 
   const deleteMutation = useMutation({
@@ -110,18 +220,30 @@ function StageEditor({
     if (direction === "up" && idx <= 0) return;
     if (direction === "down" && idx >= sorted.length - 1) return;
     const swapIdx = direction === "up" ? idx - 1 : idx + 1;
-    // Swap positions in array then renumber sequentially from 1
     const reordered = [...sorted];
     [reordered[idx], reordered[swapIdx]] = [reordered[swapIdx], reordered[idx]];
     const order = reordered.map((s, i) => ({ id: s.id, stage_order: i + 1 }));
     reorderMutation.mutate(order);
   };
 
-  const startEdit = (stage: JourneyStageRow) => {
-    setEditingId(stage.id);
-    setEditForm({ display_name: stage.display_name, description: stage.description, color: stage.color, kb_query: stage.kb_query ?? "" });
+  const openCreate = () => {
+    setForm({ name: "", display_name: "", description: "", color: "#71717A", kb_query: "" });
+    setModal({ mode: "create" });
+  };
+
+  const openEdit = (stage: JourneyStageRow) => {
+    setForm({
+      name: stage.name,
+      display_name: stage.display_name,
+      description: stage.description ?? "",
+      color: stage.color ?? "#71717A",
+      kb_query: stage.kb_query ?? "",
+    });
+    setModal({ mode: "edit", id: stage.id });
     setConfirmDeleteId(null);
   };
+
+  const saveMutation = modal?.mode === "edit" ? updateMutation : createMutation;
 
   const isLoading = stages.isLoading || transitions.isLoading || artifacts.isLoading;
 
@@ -172,156 +294,80 @@ function StageEditor({
 
                 {/* Content */}
                 <div className="flex-1 min-w-0">
-                  {editingId === stage.id ? (
-                    <div className="space-y-2">
-                      <div className="grid grid-cols-[1fr_120px] gap-2">
-                        <input
-                          className="form-input"
-                          placeholder="Display Name"
-                          value={editForm.display_name ?? ""}
-                          onChange={(e) => setEditForm({ ...editForm, display_name: e.target.value })}
-                        />
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="color"
-                            value={editForm.color ?? "#71717A"}
-                            onChange={(e) => setEditForm({ ...editForm, color: e.target.value })}
-                            className="w-8 h-8 rounded cursor-pointer border border-border bg-transparent"
-                          />
-                          <span className="text-xs text-textMuted font-mono">{editForm.color}</span>
-                        </div>
-                      </div>
-                      <input
-                        className="form-input"
-                        placeholder="Description"
-                        value={editForm.description ?? ""}
-                        onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
-                      />
-                      <div>
-                        <label className="text-xs text-textMuted block mb-1">KB Query (palavras-chave para busca na Knowledge Base neste estágio)</label>
-                        <input
-                          className="form-input"
-                          placeholder="e.g. governance compliance regulatory approval policy"
-                          value={editForm.kb_query ?? ""}
-                          onChange={(e) => setEditForm({ ...editForm, kb_query: e.target.value })}
-                        />
-                      </div>
-                      <div className="flex gap-2">
-                        <button
-                          className="btn btn-primary btn-sm"
-                          disabled={updateMutation.isPending}
-                          onClick={() => updateMutation.mutate({ id: stage.id, ...editForm })}
-                        >
-                          {updateMutation.isPending ? "Saving..." : "Save"}
-                        </button>
-                        <button className="btn btn-ghost btn-sm" onClick={() => setEditingId(null)}>Cancel</button>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-sm">{stage.display_name}</span>
-                        <span className="text-xs text-textMuted font-mono">{stage.name}</span>
-                        {!stage.is_enabled && <span className="badge badge-gray text-[10px]">Disabled</span>}
-                      </div>
-                      <p className="text-xs text-textMuted mt-0.5">{stage.description || "No description"}</p>
-                      <div className="flex gap-4 mt-1 text-[11px] text-textMuted">
-                        <span>{transitionCount[stage.name] ?? 0} transitions</span>
-                        <span>{artifactCount[stage.name] ?? 0} artifacts</span>
-                        {stage.kb_query && <span>KB: "{stage.kb_query}"</span>}
-                      </div>
-                    </>
-                  )}
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-sm">{stage.display_name}</span>
+                    <span className="text-xs text-textMuted font-mono">{stage.name}</span>
+                    {!stage.is_enabled && <span className="badge badge-gray text-[10px]">Disabled</span>}
+                  </div>
+                  <p className="text-xs text-textMuted mt-0.5">{stage.description || "No description"}</p>
+                  <div className="flex gap-4 mt-1 text-[11px] text-textMuted">
+                    <span>{transitionCount[stage.name] ?? 0} transitions</span>
+                    <span>{artifactCount[stage.name] ?? 0} artifacts</span>
+                    {stage.kb_query && <span>KB: &quot;{stage.kb_query}&quot;</span>}
+                  </div>
                 </div>
 
                 {/* Actions */}
-                {editingId !== stage.id && (
-                  <div className="flex items-center gap-1 flex-shrink-0">
-                    {confirmDeleteId === stage.id ? (
-                      <>
-                        <span className="text-xs text-red-400 mr-1">Delete?</span>
-                        <button
-                          className="btn btn-danger btn-sm"
-                          disabled={deleteMutation.isPending}
-                          onClick={() => deleteMutation.mutate(stage.id)}
-                        >
-                          {deleteMutation.isPending ? "..." : "Yes"}
-                        </button>
-                        <button className="btn btn-ghost btn-sm" onClick={() => setConfirmDeleteId(null)}>No</button>
-                      </>
-                    ) : (
-                      <>
-                        <button className="btn btn-ghost btn-sm" onClick={() => startEdit(stage)}>Edit</button>
-                        <button
-                          className="btn btn-ghost btn-sm"
-                          onClick={() => updateMutation.mutate({ id: stage.id, is_enabled: !stage.is_enabled })}
-                        >
-                          {stage.is_enabled ? "Disable" : "Enable"}
-                        </button>
-                        <button
-                          className="btn btn-danger btn-sm"
-                          onClick={() => { setConfirmDeleteId(stage.id); setEditingId(null); }}
-                        >
-                          Del
-                        </button>
-                      </>
-                    )}
-                  </div>
-                )}
+                <div className="flex items-center gap-1 flex-shrink-0">
+                  {confirmDeleteId === stage.id ? (
+                    <>
+                      <span className="text-xs text-red-400 mr-1">Delete?</span>
+                      <button
+                        className="btn btn-danger btn-sm"
+                        disabled={deleteMutation.isPending}
+                        onClick={() => deleteMutation.mutate(stage.id)}
+                      >
+                        {deleteMutation.isPending ? "..." : "Yes"}
+                      </button>
+                      <button className="btn btn-ghost btn-sm" onClick={() => setConfirmDeleteId(null)}>No</button>
+                    </>
+                  ) : (
+                    <>
+                      <button className="btn btn-ghost btn-sm" onClick={() => openEdit(stage)}>Edit</button>
+                      <button
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => toggleMutation.mutate({ id: stage.id, is_enabled: !stage.is_enabled })}
+                      >
+                        {stage.is_enabled ? "Disable" : "Enable"}
+                      </button>
+                      <button
+                        className="btn btn-danger btn-sm"
+                        onClick={() => setConfirmDeleteId(stage.id)}
+                      >
+                        Del
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
             ))}
           </div>
         )}
+
+        <div className="mt-4">
+          <button className="btn btn-primary" onClick={openCreate}>+ Add New Stage</button>
+        </div>
       </RuntimeCard>
 
-      {/* Create Stage */}
-      <RuntimeCard title="Add Stage">
-        {createMutation.isError && <RuntimeError message={(createMutation.error as Error).message} />}
-        {showCreate ? (
-          <div className="space-y-3">
-            <div className="grid gap-3 md:grid-cols-[1fr_1fr_auto]">
-              <input
-                className="form-input"
-                placeholder="Internal name (e.g. PILOT)"
-                value={createForm.name}
-                onChange={(e) => setCreateForm({ ...createForm, name: e.target.value.toUpperCase().replace(/\s+/g, "_") })}
-              />
-              <input
-                className="form-input"
-                placeholder="Display name (e.g. Pilot)"
-                value={createForm.display_name}
-                onChange={(e) => setCreateForm({ ...createForm, display_name: e.target.value })}
-              />
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={createForm.color}
-                  onChange={(e) => setCreateForm({ ...createForm, color: e.target.value })}
-                  className="w-8 h-8 rounded cursor-pointer border border-border bg-transparent"
-                />
-              </div>
-            </div>
-            <input
-              className="form-input"
-              placeholder="Description"
-              value={createForm.description}
-              onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })}
-            />
-            <div className="flex gap-2">
-              <button
-                className="btn btn-primary"
-                disabled={createMutation.isPending || !createForm.name || !createForm.display_name}
-                onClick={() => createMutation.mutate(createForm)}
-              >
-                {createMutation.isPending ? "Creating..." : "Create Stage"}
-              </button>
-              <button className="btn btn-ghost" onClick={() => setShowCreate(false)}>Cancel</button>
-            </div>
-          </div>
-        ) : (
-          <button className="btn btn-primary" onClick={() => setShowCreate(true)}>+ Add New Stage</button>
-        )}
-      </RuntimeCard>
+      {/* Create / Edit Modal */}
+      {modal && (
+        <StageFormModal
+          title={modal.mode === "edit" ? "Edit Stage" : "New Stage"}
+          form={form}
+          setForm={setForm}
+          isPending={saveMutation.isPending}
+          submitLabel={modal.mode === "edit" ? "Save Changes" : "Create Stage"}
+          error={saveMutation.isError ? (saveMutation.error as Error).message : null}
+          onClose={() => setModal(null)}
+          onSubmit={() => {
+            if (modal.mode === "edit" && modal.id) {
+              updateMutation.mutate({ id: modal.id, name: form.name, display_name: form.display_name, description: form.description, color: form.color, kb_query: form.kb_query });
+            } else {
+              createMutation.mutate(form);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -275,6 +275,24 @@ export const startNodeHttpServer = (
         return respond(200, rows[0] ?? { message: "updated" });
       }
 
+      // Delete an epic and all related data
+      if (method === "DELETE" && epicGetMatch) {
+        const id = validateUuidParam(epicGetMatch[1]);
+        if (!id.ok) return respondValidation(id.message);
+        // Delete related data first (cascade)
+        const relatedTables = [
+          "epic_comments", "epic_attachments", "decision_insights",
+          "initiative_insights", "initiative_scores", "initiative_analysis_runs",
+          "stage_ai_executions", "ai_feedback", "ai_findings", "ai_assessments",
+          "participations", "initiatives", "decisions", "approvals", "artifacts",
+        ];
+        for (const table of relatedTables) {
+          try { await configCrud.db.query(`DELETE FROM ${table} WHERE epic_id = $1`, [id.value]); } catch { /* table may not exist */ }
+        }
+        await configCrud.db.query(`DELETE FROM epics WHERE id = $1`, [id.value]);
+        return respond(200, { message: "deleted" });
+      }
+
       const epicStructureMatch = path.match(/^\/api\/v1\/epics\/([^/]+)\/structure$/);
       if (method === "PATCH" && epicStructureMatch) {
         const id = validateUuidParam(epicStructureMatch[1]);

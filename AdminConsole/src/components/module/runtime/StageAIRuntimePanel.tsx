@@ -35,6 +35,7 @@ interface JourneyStageRow {
   id: string;
   name: string;
   display_name?: string;
+  color?: string;
 }
 
 interface CapabilityRow {
@@ -49,27 +50,6 @@ interface SkillRow {
   type?: string;
   description?: string;
 }
-
-/* ------------------------------------------------------------------ */
-/*  Modal                                                              */
-/* ------------------------------------------------------------------ */
-
-const Modal = ({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) => (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onClick={onClose}>
-    <div
-      className="bg-[var(--dk-surface)] border border-border rounded-xl shadow-2xl w-full max-w-lg mx-4"
-      onClick={(e) => e.stopPropagation()}
-    >
-      <div className="flex items-center justify-between px-6 py-4 border-b border-border">
-        <h3 className="text-lg font-semibold">{title}</h3>
-        <button className="text-textMuted hover:text-textDim text-xl leading-none" onClick={onClose}>&times;</button>
-      </div>
-      <div className="px-6 py-5 overflow-y-auto" style={{ maxHeight: "70vh" }}>
-        {children}
-      </div>
-    </div>
-  </div>
-);
 
 /* ------------------------------------------------------------------ */
 /*  Component                                                          */
@@ -150,9 +130,9 @@ export const StageAIRuntimePanel = () => {
   });
 
   /* ---- helpers ---- */
-  const stageLabel = (code: string) => {
+  const stageInfo = (code: string) => {
     const s = stagesQuery.data?.find((st) => st.id === code || st.name === code);
-    return s?.display_name || s?.name || code;
+    return { label: s?.display_name || s?.name || code, color: s?.color ?? "#71717A" };
   };
 
   const capabilityName = (id: string) =>
@@ -160,11 +140,6 @@ export const StageAIRuntimePanel = () => {
 
   const skillName = (id: string) =>
     skillsQuery.data?.find((s) => s.id === id)?.name || id;
-
-  const modeBadge = (mode?: string) => {
-    if (mode === "manual") return <span className="badge badge-yellow">MANUAL</span>;
-    return <span className="badge badge-green">AUTO</span>;
-  };
 
   const closeModal = () => {
     setShowModal(false);
@@ -234,11 +209,11 @@ export const StageAIRuntimePanel = () => {
   return (
     <div className="space-y-6">
       <RuntimeCard title="Stage AI Mappings">
-        <div className="flex items-center justify-between -mt-3 mb-4">
-          <p className="text-xs text-textMuted max-w-xl">
+        <div className="flex items-start justify-between gap-4 -mt-3 mb-5">
+          <p className="text-xs text-textMuted max-w-2xl">
             Configure which AI capabilities and skills run automatically when an initiative enters each stage in the Product Portal.
           </p>
-          <button className="btn btn-primary btn-sm shrink-0 ml-4" onClick={openAddModal}>
+          <button className="btn btn-primary shrink-0" onClick={openAddModal}>
             + Add Mapping
           </button>
         </div>
@@ -252,50 +227,84 @@ export const StageAIRuntimePanel = () => {
           <p className="text-sm text-textMuted">No stage mappings found. Use the button above to add one.</p>
         )}
 
-        {/* Grid layout for stage cards */}
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {mappingsQuery.data?.map((stage) => (
-            <div key={stage.stage_code} className="preview-card flex flex-col">
-              <h3 className="text-sm font-bold mb-3 pb-2 border-b border-border">
-                {stageLabel(stage.stage_code)}
-              </h3>
+        {/* Stage sections — one table per stage */}
+        <div className="space-y-5">
+          {mappingsQuery.data?.map((stage) => {
+            const info = stageInfo(stage.stage_code);
+            const allItems = [
+              ...stage.capabilities.map((c) => ({
+                key: `cap-${stage.stage_code}-${c.capability_id}`,
+                kind: "Capability" as const,
+                name: c.capability_name || capabilityName(c.capability_id),
+                mode: c.execution_mode,
+                detail: c.priority != null && c.priority > 0 ? `Priority: ${c.priority}` : "",
+                onEdit: () => openEditCapability(stage.stage_code, c),
+                onRemove: () => removeCapability.mutate({ stageCode: stage.stage_code, capabilityId: c.capability_id }),
+                isRemoving: removeCapability.isPending,
+              })),
+              ...stage.skills.map((s) => ({
+                key: `skill-${stage.stage_code}-${s.skill_id}`,
+                kind: "Skill" as const,
+                name: s.skill_name || skillName(s.skill_id),
+                mode: s.execution_mode,
+                detail: s.execution_order != null ? `Order: ${s.execution_order}` : "",
+                onEdit: () => openEditSkill(stage.stage_code, s),
+                onRemove: () => removeSkill.mutate({ stageCode: stage.stage_code, skillId: s.skill_id }),
+                isRemoving: removeSkill.isPending,
+              })),
+            ];
 
-              {/* Capabilities */}
-              {stage.capabilities.length > 0 && (
-                <div className="mb-3">
-                  <div className="text-xs text-textMuted mb-2 font-medium uppercase tracking-wide">
-                    Capabilities
-                  </div>
-                  <div className="space-y-1.5">
-                    {stage.capabilities.map((cap) => {
-                      const deleteKey = `cap-${stage.stage_code}-${cap.capability_id}`;
-                      return (
-                        <div
-                          key={cap.id || cap.capability_id}
-                          className="flex items-center justify-between gap-2 p-2 rounded-lg border border-border bg-surface2/30 text-sm"
-                        >
-                          <div className="flex-1 min-w-0">
-                            <div className="font-medium text-sm truncate">
-                              {cap.capability_name || capabilityName(cap.capability_id)}
-                            </div>
-                            <div className="flex items-center gap-2 mt-1">
-                              {modeBadge(cap.execution_mode)}
-                              {cap.priority != null && cap.priority > 0 && (
-                                <span className="badge badge-gray">P{cap.priority}</span>
-                              )}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1 shrink-0">
-                            {confirmDeleteId === deleteKey ? (
-                              <>
+            return (
+              <div key={stage.stage_code} className="rounded-lg border border-border overflow-hidden">
+                {/* Stage header */}
+                <div
+                  className="px-4 py-2.5 flex items-center gap-3 border-b border-border"
+                  style={{ backgroundColor: `${info.color}18` }}
+                >
+                  <div className="w-3 h-3 rounded-sm shrink-0" style={{ backgroundColor: info.color }} />
+                  <h3 className="text-sm font-bold">{info.label}</h3>
+                  <span className="text-[10px] text-textMuted font-mono">{stage.stage_code}</span>
+                  <span className="ml-auto text-[10px] text-textMuted">
+                    {stage.capabilities.length} cap · {stage.skills.length} skill
+                  </span>
+                </div>
+
+                {/* Items table */}
+                {allItems.length > 0 ? (
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-border/50 bg-surface2/20">
+                        <th className="text-left px-4 py-2 text-xs text-textMuted font-medium">Name</th>
+                        <th className="text-left px-4 py-2 text-xs text-textMuted font-medium w-[90px]">Type</th>
+                        <th className="text-left px-4 py-2 text-xs text-textMuted font-medium w-[80px]">Mode</th>
+                        <th className="text-left px-4 py-2 text-xs text-textMuted font-medium w-[90px]">Detail</th>
+                        <th className="text-right px-4 py-2 text-xs text-textMuted font-medium w-[120px]">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {allItems.map((item) => (
+                        <tr key={item.key} className="border-b border-border/30 last:border-0 hover:bg-surface2/20 transition-colors">
+                          <td className="px-4 py-2.5 font-medium">{item.name}</td>
+                          <td className="px-4 py-2.5">
+                            <span className={`text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded ${item.kind === "Capability" ? "bg-blue-500/10 text-blue-400" : "bg-purple-500/10 text-purple-400"}`}>
+                              {item.kind}
+                            </span>
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <span className={`text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded ${item.mode === "manual" ? "bg-amber-500/10 text-amber-400" : "bg-green-500/10 text-green-400"}`}>
+                              {item.mode === "manual" ? "Manual" : "Auto"}
+                            </span>
+                          </td>
+                          <td className="px-4 py-2.5 text-xs text-textMuted font-mono">{item.detail || "—"}</td>
+                          <td className="px-4 py-2.5 text-right">
+                            {confirmDeleteId === item.key ? (
+                              <div className="flex items-center justify-end gap-1">
                                 <button
                                   className="btn btn-danger btn-sm text-xs"
-                                  disabled={removeCapability.isPending}
-                                  onClick={() =>
-                                    removeCapability.mutate({ stageCode: stage.stage_code, capabilityId: cap.capability_id })
-                                  }
+                                  disabled={item.isRemoving}
+                                  onClick={item.onRemove}
                                 >
-                                  {removeCapability.isPending ? "..." : "Yes"}
+                                  {item.isRemoving ? "..." : "Yes"}
                                 </button>
                                 <button
                                   className="btn btn-ghost btn-sm text-xs"
@@ -303,104 +312,31 @@ export const StageAIRuntimePanel = () => {
                                 >
                                   No
                                 </button>
-                              </>
+                              </div>
                             ) : (
-                              <>
-                                <button
-                                  className="btn btn-ghost btn-sm text-xs"
-                                  onClick={() => openEditCapability(stage.stage_code, cap)}
-                                >
+                              <div className="flex items-center justify-end gap-1">
+                                <button className="btn btn-ghost btn-sm text-xs" onClick={item.onEdit}>
                                   Edit
                                 </button>
                                 <button
-                                  className="btn btn-danger btn-sm text-xs"
-                                  onClick={() => setConfirmDeleteId(deleteKey)}
+                                  className="btn btn-ghost btn-sm text-xs text-red-400 hover:text-red-300"
+                                  onClick={() => setConfirmDeleteId(item.key)}
                                 >
                                   Remove
                                 </button>
-                              </>
+                              </div>
                             )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Skills */}
-              {stage.skills.length > 0 && (
-                <div>
-                  <div className="text-xs text-textMuted mb-2 font-medium uppercase tracking-wide">
-                    Skills
-                  </div>
-                  <div className="space-y-1.5">
-                    {stage.skills.map((skill) => {
-                      const deleteKey = `skill-${stage.stage_code}-${skill.skill_id}`;
-                      return (
-                        <div
-                          key={skill.id || skill.skill_id}
-                          className="flex items-center justify-between gap-2 p-2 rounded-lg border border-border bg-surface2/30 text-sm"
-                        >
-                          <div className="flex-1 min-w-0">
-                            <div className="font-medium text-sm truncate">
-                              {skill.skill_name || skillName(skill.skill_id)}
-                            </div>
-                            <div className="flex items-center gap-2 mt-1">
-                              {modeBadge(skill.execution_mode)}
-                              {skill.execution_order != null && (
-                                <span className="badge badge-gray">Order: {skill.execution_order}</span>
-                              )}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1 shrink-0">
-                            {confirmDeleteId === deleteKey ? (
-                              <>
-                                <button
-                                  className="btn btn-danger btn-sm text-xs"
-                                  disabled={removeSkill.isPending}
-                                  onClick={() =>
-                                    removeSkill.mutate({ stageCode: stage.stage_code, skillId: skill.skill_id })
-                                  }
-                                >
-                                  {removeSkill.isPending ? "..." : "Yes"}
-                                </button>
-                                <button
-                                  className="btn btn-ghost btn-sm text-xs"
-                                  onClick={() => setConfirmDeleteId(null)}
-                                >
-                                  No
-                                </button>
-                              </>
-                            ) : (
-                              <>
-                                <button
-                                  className="btn btn-ghost btn-sm text-xs"
-                                  onClick={() => openEditSkill(stage.stage_code, skill)}
-                                >
-                                  Edit
-                                </button>
-                                <button
-                                  className="btn btn-danger btn-sm text-xs"
-                                  onClick={() => setConfirmDeleteId(deleteKey)}
-                                >
-                                  Remove
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {stage.capabilities.length === 0 && stage.skills.length === 0 && (
-                <p className="text-xs text-textMuted">No capabilities or skills mapped.</p>
-              )}
-            </div>
-          ))}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <p className="px-4 py-3 text-xs text-textMuted">No capabilities or skills mapped.</p>
+                )}
+              </div>
+            );
+          })}
         </div>
       </RuntimeCard>
 
@@ -408,122 +344,124 @@ export const StageAIRuntimePanel = () => {
       {/*  Add / Edit Modal                                              */}
       {/* ============================================================= */}
       {showModal && (
-        <Modal title={editMode ? "Edit Mapping" : "Add Mapping"} onClose={closeModal}>
-          {saveCapability.isError && <RuntimeError message={(saveCapability.error as Error).message} />}
-          {saveSkill.isError && <RuntimeError message={(saveSkill.error as Error).message} />}
-
-          <div className="space-y-4">
-            {/* Stage selector */}
-            <div>
-              <label className="block text-sm font-medium mb-1">Stage</label>
-              <select
-                className="form-input w-full"
-                value={modalForm.stage_code}
-                onChange={(e) => setModalForm({ ...modalForm, stage_code: e.target.value })}
-                disabled={editMode}
-              >
-                <option value="">Select stage...</option>
-                {stagesQuery.data?.map((st) => (
-                  <option key={st.name} value={st.name}>
-                    {st.display_name || st.name}
-                  </option>
-                ))}
-              </select>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={closeModal}>
+          <div
+            className="border border-border rounded-lg shadow-xl w-full max-w-lg mx-4 flex flex-col"
+            style={{ backgroundColor: "var(--dk-surface, #18181B)" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between p-4 border-b border-border">
+              <h3 className="font-semibold text-lg">{editMode ? "Edit Mapping" : "Add Mapping"}</h3>
+              <button className="text-textMuted hover:text-textMain text-lg" onClick={closeModal}>&#10005;</button>
             </div>
 
-            {/* Type selector */}
-            <div>
-              <label className="block text-sm font-medium mb-1">Type</label>
-              <select
-                className="form-input w-full"
-                value={modalForm.type}
-                onChange={(e) =>
-                  setModalForm({
-                    ...modalForm,
-                    type: e.target.value as "capability" | "skill",
-                    item_id: "",
-                  })
-                }
-                disabled={editMode}
-              >
-                <option value="capability">Capability</option>
-                <option value="skill">Skill</option>
-              </select>
-            </div>
+            <div className="p-4 space-y-4 overflow-y-auto" style={{ maxHeight: "70vh" }}>
+              {saveCapability.isError && <RuntimeError message={(saveCapability.error as Error).message} />}
+              {saveSkill.isError && <RuntimeError message={(saveSkill.error as Error).message} />}
 
-            {/* Item selector */}
-            <div>
-              <label className="block text-sm font-medium mb-1">
-                {modalForm.type === "capability" ? "Capability" : "Skill"}
-              </label>
-              <select
-                className="form-input w-full"
-                value={modalForm.item_id}
-                onChange={(e) => setModalForm({ ...modalForm, item_id: e.target.value })}
-                disabled={editMode}
-              >
-                <option value="">
-                  Select {modalForm.type === "capability" ? "capability" : "skill"}...
-                </option>
-                {itemOptions.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Execution mode */}
-            <div>
-              <label className="block text-sm font-medium mb-1">Execution Mode</label>
-              <select
-                className="form-input w-full"
-                value={modalForm.execution_mode}
-                onChange={(e) => setModalForm({ ...modalForm, execution_mode: e.target.value })}
-              >
-                <option value="auto">Auto</option>
-                <option value="manual">Manual</option>
-              </select>
-              <p className="text-xs text-textMuted mt-1">
-                Auto: triggers automatically on stage change. Manual: only runs when explicitly triggered.
-              </p>
-            </div>
-
-            {/* Priority (capability only) */}
-            {modalForm.type === "capability" && (
               <div>
-                <label className="block text-sm font-medium mb-1">Priority</label>
-                <input
+                <label className="text-xs text-textMuted block mb-1">Stage</label>
+                <select
                   className="form-input w-full"
-                  type="number"
-                  min={0}
-                  value={modalForm.priority}
-                  onChange={(e) => setModalForm({ ...modalForm, priority: Number(e.target.value) || 0 })}
-                />
-                <p className="text-xs text-textMuted mt-1">Higher priority capabilities run first.</p>
+                  value={modalForm.stage_code}
+                  onChange={(e) => setModalForm({ ...modalForm, stage_code: e.target.value })}
+                  disabled={editMode}
+                >
+                  <option value="">Select stage...</option>
+                  {stagesQuery.data?.map((st) => (
+                    <option key={st.name} value={st.name}>
+                      {st.display_name || st.name}
+                    </option>
+                  ))}
+                </select>
               </div>
-            )}
 
-            {/* Execution order (skill only) */}
-            {modalForm.type === "skill" && (
               <div>
-                <label className="block text-sm font-medium mb-1">Execution Order</label>
-                <input
+                <label className="text-xs text-textMuted block mb-1">Type</label>
+                <select
                   className="form-input w-full"
-                  type="number"
-                  min={0}
-                  value={modalForm.execution_order}
-                  onChange={(e) => setModalForm({ ...modalForm, execution_order: Number(e.target.value) || 0 })}
-                />
-                <p className="text-xs text-textMuted mt-1">Lower order skills run first.</p>
+                  value={modalForm.type}
+                  onChange={(e) =>
+                    setModalForm({
+                      ...modalForm,
+                      type: e.target.value as "capability" | "skill",
+                      item_id: "",
+                    })
+                  }
+                  disabled={editMode}
+                >
+                  <option value="capability">Capability</option>
+                  <option value="skill">Skill</option>
+                </select>
               </div>
-            )}
 
-            {/* Actions */}
-            <div className="flex justify-end gap-3 pt-2">
-              <button className="btn btn-ghost" onClick={closeModal}>
-                Cancel
-              </button>
+              <div>
+                <label className="text-xs text-textMuted block mb-1">
+                  {modalForm.type === "capability" ? "Capability" : "Skill"}
+                </label>
+                <select
+                  className="form-input w-full"
+                  value={modalForm.item_id}
+                  onChange={(e) => setModalForm({ ...modalForm, item_id: e.target.value })}
+                  disabled={editMode}
+                >
+                  <option value="">
+                    Select {modalForm.type === "capability" ? "capability" : "skill"}...
+                  </option>
+                  {itemOptions.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs text-textMuted block mb-1">Execution Mode</label>
+                <select
+                  className="form-input w-full"
+                  value={modalForm.execution_mode}
+                  onChange={(e) => setModalForm({ ...modalForm, execution_mode: e.target.value })}
+                >
+                  <option value="auto">Auto</option>
+                  <option value="manual">Manual</option>
+                </select>
+                <p className="text-[10px] text-textMuted mt-1">
+                  Auto: triggers automatically on stage change. Manual: only runs when explicitly triggered.
+                </p>
+              </div>
+
+              {modalForm.type === "capability" && (
+                <div>
+                  <label className="text-xs text-textMuted block mb-1">Priority</label>
+                  <input
+                    className="form-input w-full"
+                    type="number"
+                    min={0}
+                    value={modalForm.priority}
+                    onChange={(e) => setModalForm({ ...modalForm, priority: Number(e.target.value) || 0 })}
+                  />
+                  <p className="text-[10px] text-textMuted mt-1">Higher priority capabilities run first.</p>
+                </div>
+              )}
+
+              {modalForm.type === "skill" && (
+                <div>
+                  <label className="text-xs text-textMuted block mb-1">Execution Order</label>
+                  <input
+                    className="form-input w-full"
+                    type="number"
+                    min={0}
+                    value={modalForm.execution_order}
+                    onChange={(e) => setModalForm({ ...modalForm, execution_order: Number(e.target.value) || 0 })}
+                  />
+                  <p className="text-[10px] text-textMuted mt-1">Lower order skills run first.</p>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 p-4 border-t border-border">
+              <button className="btn btn-ghost" onClick={closeModal}>Cancel</button>
               <button
                 className="btn btn-primary"
                 disabled={isSaving || !modalForm.stage_code || !modalForm.item_id}
@@ -533,7 +471,7 @@ export const StageAIRuntimePanel = () => {
               </button>
             </div>
           </div>
-        </Modal>
+        </div>
       )}
     </div>
   );

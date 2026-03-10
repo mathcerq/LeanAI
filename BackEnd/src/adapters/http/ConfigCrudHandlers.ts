@@ -264,10 +264,11 @@ export class ConfigCrudHandlers {
     return { status: 201, body: { id, name: body.name, display_name: body.display_name, description: body.description ?? "", stage_order: order, color: body.color ?? "#71717A", icon: body.icon ?? "", is_enabled: true } };
   }
 
-  async updateJourneyStage(id: string, body: { display_name?: string; description?: string; stage_order?: number; color?: string; icon?: string; is_enabled?: boolean; kb_query?: string }): Promise<HttpResponse> {
+  async updateJourneyStage(id: string, body: { name?: string; display_name?: string; description?: string; stage_order?: number; color?: string; icon?: string; is_enabled?: boolean; kb_query?: string }): Promise<HttpResponse> {
     const sets: string[] = [];
     const vals: unknown[] = [];
     let idx = 1;
+    if (body.name !== undefined) { sets.push(`name = $${idx++}`); vals.push(body.name); }
     if (body.display_name !== undefined) { sets.push(`display_name = $${idx++}`); vals.push(body.display_name); }
     if (body.description !== undefined) { sets.push(`description = $${idx++}`); vals.push(body.description); }
     if (body.stage_order !== undefined) { sets.push(`stage_order = $${idx++}`); vals.push(body.stage_order); }

@@ -606,7 +606,7 @@ export const leanAiApi = {
   listJourneyStages: () => apiFetch<JourneyStageRow[]>("/api/v1/config/journey-stages"),
   createJourneyStage: (payload: { name: string; display_name: string; description?: string; stage_order?: number; color?: string; icon?: string }) =>
     apiFetch<JourneyStageRow>("/api/v1/config/journey-stages", { method: "POST", body: JSON.stringify(payload) }),
-  updateJourneyStage: (id: string, payload: { display_name?: string; description?: string; stage_order?: number; color?: string; icon?: string; is_enabled?: boolean; kb_query?: string }) =>
+  updateJourneyStage: (id: string, payload: { name?: string; display_name?: string; description?: string; stage_order?: number; color?: string; icon?: string; is_enabled?: boolean; kb_query?: string }) =>
     apiFetch<any>(`/api/v1/config/journey-stages/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   deleteJourneyStage: (id: string) =>
     apiFetch<any>(`/api/v1/config/journey-stages/${id}`, { method: "DELETE" }),
