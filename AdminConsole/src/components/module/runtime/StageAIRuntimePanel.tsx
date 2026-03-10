@@ -365,7 +365,6 @@ export const StageAIRuntimePanel = () => {
                   className="form-input w-full"
                   value={modalForm.stage_code}
                   onChange={(e) => setModalForm({ ...modalForm, stage_code: e.target.value })}
-                  disabled={editMode}
                 >
                   <option value="">Select stage...</option>
                   {stagesQuery.data?.map((st) => (
@@ -388,7 +387,6 @@ export const StageAIRuntimePanel = () => {
                       item_id: "",
                     })
                   }
-                  disabled={editMode}
                 >
                   <option value="capability">Capability</option>
                   <option value="skill">Skill</option>
@@ -403,7 +401,6 @@ export const StageAIRuntimePanel = () => {
                   className="form-input w-full"
                   value={modalForm.item_id}
                   onChange={(e) => setModalForm({ ...modalForm, item_id: e.target.value })}
-                  disabled={editMode}
                 >
                   <option value="">
                     Select {modalForm.type === "capability" ? "capability" : "skill"}...
